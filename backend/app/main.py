@@ -107,8 +107,23 @@ async def prepare_rollout(body: RolloutRequest, user=Depends(auth.require_user))
 
 
 @app.get("/api/rollouts")
-def list_rollouts(user=Depends(auth.require_user)):
-    return store.list_plans(owner=user["sub"])
+async def list_rollouts(user=Depends(auth.require_user)):
+    plans = store.list_plans(owner=user["sub"])
+    # Annotate each plan with the flag's live enabled state so the UI never
+    # claims a plan is live when Flagsmith says the flag is off. One lookup
+    # per distinct flag, best-effort: on failure the state is null (unknown)
+    # and the UI must not claim either way.
+    states = {}
+    for p in plans:
+        key = (p["environment"], p["feature_id"])
+        if key not in states:
+            try:
+                fs = await flagsmith_client.get_feature_state(p["environment"], p["feature_id"])
+                states[key] = bool(fs and fs.get("enabled"))
+            except Exception:
+                states[key] = None
+        p["flag_enabled_now"] = states[key]
+    return plans
 
 
 @app.post("/api/rollouts/{pid}/approve")

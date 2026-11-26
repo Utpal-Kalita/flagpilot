@@ -22,6 +22,7 @@ body .hero__text h1 { margin: 0; font-size: var(--ly-h1, 56px); line-height: 1.0
   font-weight: var(--display-weight); text-wrap: balance; }
 body .hero__text .btn-row { margin-top: var(--s-2); }
 body .hero__proof { font-size: var(--t-small); color: var(--muted); margin: 0; }
+body .hero__art-note { grid-column: 7 / span 6; font-size: var(--t-small); color: var(--muted); margin: var(--s-3) 0 0; }
 
 body .hero__art { grid-column: 7 / span 6; position: relative; height: min(620px, 72svh); border-radius: var(--r-lg);
   overflow: clip; background:
@@ -157,6 +158,10 @@ body .login-card input:focus-visible { outline: 2px solid var(--action); outline
 @media (max-width: 639px) {
   body .hero__art { min-height: 240px; }
   body .note { display: none; }
+  body .win { left: 16px; top: 16px; width: calc(100% - 16px); height: calc(100% - 16px + 28px); }
+  body .win__body { padding-right: var(--s-4); }
+  body .win__row { flex-wrap: wrap; row-gap: 2px; }
+  body .win__flag { flex-wrap: wrap; }
   body .feat-grid > .card, body .facts > div { grid-column: 1 / -1; }
   body .nav__links .nav__link { display: none; }
 }

@@ -77,3 +77,15 @@ def test_rollback_kills_flag_for_all_identities(plan):
     assert obs["observed_pct"] <= 2.0, (
         f"after rollback {obs['observed_pct']}% of identities still get the flag"
     )
+
+    # the plan itself must read rolled back, and every plan row for this flag
+    # must carry the live flag state so no row can claim a live allocation
+    plans = requests.get(f"{API}/api/rollouts", headers=HEADERS, timeout=15).json()
+    own = plans[0]
+    assert own["id"] == plan["id"], "plans are newest-first"
+    assert own["status"] == "rolled_back", f"plan still claims {own['status']} after rollback"
+    for p in plans:
+        if p["flag"] == FLAG and p["environment"] == "development":
+            assert p["flag_enabled_now"] is False, (
+                f"plan {p['id']} ({p['status']}) does not reflect the disabled flag"
+            )

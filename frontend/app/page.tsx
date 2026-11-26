@@ -45,7 +45,7 @@ export default function Home() {
 
               <div className="hero__art" aria-hidden="true">
                 <div className="win">
-                  <div className="win__bar"><i /><i /><i />console · flagpilot</div>
+                  <div className="win__bar"><i /><i /><i />console · demo scenario</div>
                   <div className="win__body">
                     <div className="win__flag">
                       <span>new_checkout_experience</span>
@@ -71,9 +71,10 @@ export default function Home() {
                   <p className="note__title">Incident on new_checkout_experience</p>
                   <div className="note__line"><i className="warn">!</i><span><b>payment_failed 12.7%</b> vs 2.0% baseline</span></div>
                   <div className="note__line"><i>→</i><span>Rollback recommended by the agent</span></div>
-                  <div className="note__line"><i>✓</i><span><b>Approved by you.</b> Flag disabled in 4s</span></div>
+                  <div className="note__line"><i>✓</i><span><b>Approved by you.</b> Flag disabled</span></div>
                 </div>
               </div>
+              <p className="hero__art-note">The demo scenario in the console: synthetic shoppers, one seeded fault.</p>
             </div>
           </div>
         </section>

@@ -8,6 +8,7 @@ type Flag = { id: number; name: string; description?: string };
 type Plan = {
   id: number; flag: string; feature_id: number; environment: string;
   stages: number[]; current_stage: number; status: string;
+  flag_enabled_now?: boolean | null;
 };
 type Incident = {
   id: number; flag: string; environment: string; metric: string;
@@ -114,8 +115,11 @@ export default function Dashboard() {
               {plans.length === 0 && <p className="muted">No plans yet.</p>}
               {plans.map((p) => {
                 const planned = p.current_stage > 0 ? p.stages[p.current_stage - 1] : null;
+                const finalStage = p.stages[p.stages.length - 1];
                 const rolledBack = p.status === "rolled_back";
                 const complete = p.status === "complete";
+                const flagOff = p.flag_enabled_now === false;
+                const stateUnknown = p.flag_enabled_now === null || p.flag_enabled_now === undefined;
                 return (
                   <div key={p.id} className="prow">
                     <div className="grow">
@@ -123,20 +127,27 @@ export default function Dashboard() {
                       <div className="muted" style={{ marginTop: 4 }}>
                         stages [{p.stages.join("%, ")}%] · at stage {p.current_stage}/{p.stages.length}
                       </div>
-                      {rolledBack && (
+                      {(rolledBack || flagOff) && (
                         <div className="muted" style={{ marginTop: 2 }}>
-                          Effective 0% — disabled for all identities
-                          {planned !== null && <> (plan target was {planned}%)</>}
+                          Effective 0% — flag disabled for all identities{" "}
+                          {rolledBack && planned !== null && <>(plan target was {planned}%)</>}
+                          {!rolledBack && complete && <>(this plan completed at {finalStage}% before the flag was disabled)</>}
+                          {!rolledBack && !complete && planned !== null && <>(this plan reached {planned}% before the flag was disabled)</>}
                         </div>
                       )}
-                      {!rolledBack && !complete && planned !== null && (
+                      {!rolledBack && !flagOff && !stateUnknown && complete && (
+                        <div className="muted" style={{ marginTop: 2 }}>
+                          Live at {finalStage}% — rollout complete
+                        </div>
+                      )}
+                      {!rolledBack && !flagOff && !stateUnknown && !complete && planned !== null && (
                         <div className="muted" style={{ marginTop: 2 }}>
                           Live target {planned}%
                         </div>
                       )}
-                      {complete && (
+                      {!rolledBack && stateUnknown && !flagOff && (
                         <div className="muted" style={{ marginTop: 2 }}>
-                          Live at {p.stages[p.stages.length - 1]}% — rollout complete
+                          Plan {complete ? `completed at ${finalStage}%` : planned !== null ? `reached ${planned}%` : "prepared"} — live flag state unverified
                         </div>
                       )}
                       {alloc[p.id] && (
@@ -146,9 +157,10 @@ export default function Dashboard() {
                       )}
                     </div>
                     {rolledBack && <span className="st st--warn">rolled back</span>}
-                    {complete && <span className="st st--done">complete</span>}
-                    {!rolledBack && !complete && p.current_stage === 0 && <span className="st">prepared</span>}
-                    {!rolledBack && !complete && p.current_stage > 0 && <span className="st st--live">live · {planned}%</span>}
+                    {!rolledBack && flagOff && <span className="st st--warn">flag disabled</span>}
+                    {!rolledBack && !flagOff && complete && <span className="st st--done">complete</span>}
+                    {!rolledBack && !flagOff && !complete && p.current_stage === 0 && <span className="st">prepared</span>}
+                    {!rolledBack && !flagOff && !complete && p.current_stage > 0 && <span className="st st--live">live · {planned}%</span>}
                     {!rolledBack && !complete && p.current_stage < p.stages.length && (
                       <button className="btn btn--secondary btn--sm" disabled={!!busy}
                         onClick={() => act(`approve-${p.id}`, () => api.approveStage(p.id))}>
@@ -162,12 +174,12 @@ export default function Dashboard() {
                           const drift = Math.abs(r.observed_pct - r.target_pct);
                           // After a rollback the plan target no longer applies: effective
                           // state is 0%, and 0% observed is consistent, not a miss.
-                          const warn = rolledBack ? r.observed_pct !== 0 : drift > 3;
+                          const warn = (rolledBack || flagOff) ? r.observed_pct !== 0 : drift > 3;
                           setAlloc((a) => ({
                             ...a,
                             [p.id]: {
                               text: `${r.observed_pct}% of ${r.n} synthetic identities ON` +
-                                (rolledBack ? " (effective 0% after rollback)" : ` (target ${r.target_pct}%)`),
+                                ((rolledBack || flagOff) ? " (effective 0% — flag disabled)" : ` (target ${r.target_pct}%)`),
                               warn,
                             },
                           }));

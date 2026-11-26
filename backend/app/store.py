@@ -314,15 +314,15 @@ def mark_plans_rolled_back(flag, environment, owner):
     if USE_PG:
         cur = c.execute(
             "UPDATE rollout_plans SET status='rolled_back' WHERE flag=? AND environment=? "
-            "AND owner=? AND status IN ('pending_approval','active') RETURNING id",
+            "AND owner=? AND status IN ('pending_approval','active','complete') RETURNING id",
             (flag, environment, owner))
         ids = [r["id"] for r in cur.fetchall()]
     else:
         ids = [r["id"] for r in c.execute(
             "SELECT id FROM rollout_plans WHERE flag=? AND environment=? AND owner=? "
-            "AND status IN ('pending_approval','active')", (flag, environment, owner)).fetchall()]
+            "AND status IN ('pending_approval','active','complete')", (flag, environment, owner)).fetchall()]
         c.execute("UPDATE rollout_plans SET status='rolled_back' WHERE flag=? AND environment=? "
-                  "AND owner=? AND status IN ('pending_approval','active')",
+                  "AND owner=? AND status IN ('pending_approval','active','complete')",
                   (flag, environment, owner))
     c.commit()
     c.close()
