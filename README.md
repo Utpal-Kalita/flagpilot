@@ -24,6 +24,13 @@ Built for Toggle Wars (WeMakeDevs × Flagsmith hackathon), Track 2.
 - Telemetry: unauthenticated writes land in an isolated "public" scope with size limits and rate limits (429/413). This is abuse limiting, not a claim of full security.
 - Flags are only created upstream with a provenance marker; a same-name flag FlagPilot did not write is refused (409), never adopted.
 
+## GitHub actions (preview then confirm)
+
+- Scan: read-only token is enough. Opening any pull request needs Contents and Pull requests write access and an explicit confirm.
+- Cleanup PR (`/api/github/cleanup-pr`): adds a usage checklist file only. It does not remove flag code.
+- Code-modification PR (`/api/github/propose-patches`, `/api/github/patch-pr`): deterministic transform (not AI) of hard-coded `ENABLE_`/`FEATURE_`/`FF_`/`FLAG_` constants in Python files that already create a Flagsmith client. Everything else is listed as manual.
+- Verified with fake GitHub clients and a mocked-API UI test only. No real GitHub repository has been exercised. Automated test execution is not built.
+
 ## Configuration
 
 Backend env: `FLAGSMITH_MGMT_TOKEN`, `FLAGSMITH_PROJECT_ID`, `FLAGSMITH_DEV_ENV_KEY`, `FLAGSMITH_PROD_ENV_KEY`, `SUPABASE_DB_HOST`, `SUPABASE_DB_USER`, `SUPABASE_DB_NAME`, `SUPABASE_DB_PASSWORD`, `SUPABASE_AUTH_URL`, `SUPABASE_PUBLISHABLE_KEY`. Also: `FLAGPILOT_SECRET_KEY` (Fernet key encrypting stored GitHub tokens), `FLAGPILOT_ADMIN_OWNER` (Supabase user id that owns admin-reserved shared flags), optional `FLAGPILOT_AI_PROVIDER_URL`, `FLAGPILOT_AI_API_KEY`, `FLAGPILOT_AI_MODEL`. Secrets are deploy-time only; Flagsmith environment keys in code defaults are client-side evaluation keys, public by design.
