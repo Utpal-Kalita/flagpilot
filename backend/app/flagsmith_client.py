@@ -45,17 +45,28 @@ async def list_features():
 
 
 async def create_feature(name: str, description: str = ""):
+    """Single attempt. Creation is a write: callers reconcile by name after a
+    timeout (find_feature) instead of blindly retrying, so a lost response
+    never creates a duplicate or an orphan."""
+    async with httpx.AsyncClient(timeout=httpx.Timeout(30, connect=20)) as c:
+        r = await c.post(
+            f"{BASE}/projects/{PROJECT_ID}/features/",
+            headers=_headers(),
+            json={"name": name, "description": description},
+        )
+    r.raise_for_status()
+    return r.json()
+
+
+async def find_feature(name: str):
+    """Look a feature up by exact name; retries the read only."""
     last = None
-    for _ in range(3):  # Flagsmith connects are occasionally slow; retry connect/read timeouts only
+    for _ in range(3):
         try:
-            async with httpx.AsyncClient(timeout=httpx.Timeout(30, connect=20)) as c:
-                r = await c.post(
-                    f"{BASE}/projects/{PROJECT_ID}/features/",
-                    headers=_headers(),
-                    json={"name": name, "description": description},
-                )
-            r.raise_for_status()
-            return r.json()
+            for f in await list_features():
+                if f["name"] == name:
+                    return f
+            return None
         except (httpx.ConnectTimeout, httpx.ReadTimeout) as e:
             last = e
     raise last

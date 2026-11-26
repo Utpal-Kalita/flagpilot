@@ -145,3 +145,78 @@ def test_owner_cannot_be_spoofed_via_body():
                                            "environment": "production", "stages": [10]})
     assert r.status_code == 200
     assert r.json()["owner"] == "user-b"
+
+
+
+# ---- flag creation is a write: reconcile, never duplicate or mis-assign ----
+
+import httpx
+
+
+def _reset():
+    FAKE_FLAGS[:] = [{"id": 1, "name": "shared_checkout"}]
+
+
+def _count(name):
+    return sum(1 for f in FAKE_FLAGS if f["name"] == name)
+
+
+def test_timeout_after_success_reconciles_without_duplicate():
+    real = flagsmith_client.create_feature
+
+    async def created_then_lost(name, description=""):
+        await _fake_create_feature(name, description)  # the write lands upstream
+        raise httpx.ConnectTimeout("response lost")
+
+    flagsmith_client.create_feature = created_then_lost
+    try:
+        as_user(USER_A)
+        r = client.post("/api/flags", json={"name": "lost_response_flag"})
+        assert r.status_code == 200, r.text            # reconciled, not an error
+        assert _count("lost_response_flag") == 1        # no duplicate
+        assert store.flag_record("lost_response_flag")["owner"] == "user-a"
+        assert store.flag_record("lost_response_flag")["feature_id"] == r.json()["id"]
+        # a user retry after the fact adopts the same feature, still one upstream
+        r2 = client.post("/api/flags", json={"name": "lost_response_flag"})
+        assert r2.status_code == 200 and r2.json()["id"] == r.json()["id"]
+        assert _count("lost_response_flag") == 1
+    finally:
+        flagsmith_client.create_feature = real
+
+
+def test_timeout_before_write_is_502_and_retry_is_safe():
+    real = flagsmith_client.create_feature
+
+    async def never_landed(name, description=""):
+        raise httpx.ConnectTimeout("no connection")
+
+    flagsmith_client.create_feature = never_landed
+    try:
+        as_user(USER_A)
+        r = client.post("/api/flags", json={"name": "never_landed_flag"})
+        assert r.status_code == 502
+        assert _count("never_landed_flag") == 0          # no orphan upstream
+        assert "never_landed_flag" not in names(client.get("/api/flags"))
+    finally:
+        flagsmith_client.create_feature = real
+    r = client.post("/api/flags", json={"name": "never_landed_flag"})
+    assert r.status_code == 200 and _count("never_landed_flag") == 1
+
+
+def test_duplicate_name_across_users_cannot_take_over():
+    as_user(USER_A)
+    assert client.post("/api/flags", json={"name": "dup_name_flag"}).status_code == 200
+    fid = store.flag_record("dup_name_flag")["feature_id"]
+    as_user(USER_B)
+    assert client.post("/api/flags", json={"name": "dup_name_flag"}).status_code == 404
+    assert _count("dup_name_flag") == 1
+    rec = store.flag_record("dup_name_flag")
+    assert rec["owner"] == "user-a" and rec["feature_id"] == fid   # ownership preserved
+    assert "dup_name_flag" not in names(client.get("/api/flags"))
+
+
+def test_pre_existing_upstream_flag_is_never_adopted_by_a_user():
+    FAKE_FLAGS.append({"id": 99, "name": "made_in_flagsmith_ui"})
+    as_user(USER_B)
+    assert client.post("/api/flags", json={"name": "made_in_flagsmith_ui"}).status_code == 404
+    assert store.flag_record("made_in_flagsmith_ui")["owner"] != "user-b"

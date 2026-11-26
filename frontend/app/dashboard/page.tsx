@@ -38,6 +38,7 @@ export default function Dashboard() {
   const [alloc, setAlloc] = useState<Record<number, { text: string; warn: boolean }>>({});
   const [error, setError] = useState<string>("");
   const [newFlag, setNewFlag] = useState<string>("");
+  const [flagState, setFlagState] = useState<{ kind: "idle" | "pending" | "ok" | "fail"; text: string }>({ kind: "idle", text: "" });
 
   const refresh = useCallback(async () => {
     try {
@@ -106,8 +107,9 @@ export default function Dashboard() {
               <h2>Flags</h2>
               {flags.length === 0 && (
                 <p className="muted">
-                  No flags yet. Create your first one — FlagPilot creates it in your Flagsmith
-                  project and only you can see it.
+                  No flags yet. This is the FlagPilot demo workspace: new flags are created in the
+                  shared demo Flagsmith project and listed here only for your account. Connecting
+                  your own Flagsmith project is not built yet.
                 </p>
               )}
               <div className="prow">
@@ -125,13 +127,25 @@ export default function Dashboard() {
                   className="btn btn--primary btn--sm"
                   disabled={!!busy || !/^[a-z][a-z0-9_]{2,}$/.test(newFlag)}
                   onClick={() => act("create-flag", async () => {
-                    await api.createFlag({ name: newFlag, description: "Created from the FlagPilot console" });
-                    setNewFlag("");
+                    const name = newFlag;
+                    setFlagState({ kind: "pending", text: `Creating ${name} in Flagsmith...` });
+                    try {
+                      await api.createFlag({ name, description: "Created from the FlagPilot console" });
+                      setNewFlag("");
+                      setFlagState({ kind: "ok", text: `Created ${name}. It is listed below.` });
+                    } catch (e) {
+                      setFlagState({ kind: "fail", text: `Could not create ${name}: ${String(e)}. Retrying is safe, it will not duplicate the flag.` });
+                    }
                   })}
                 >
-                  Create flag
+                  {busy === "create-flag" ? "Creating..." : "Create flag"}
                 </button>
               </div>
+              {flagState.kind !== "idle" && (
+                <div role="status" className={`msg ${flagState.kind === "fail" ? "msg--warn" : "msg--ok"}`}>
+                  {flagState.text}
+                </div>
+              )}
               {flags.map((f) => (
                 <div key={f.id} className="prow">
                   <code>{f.name}</code>

@@ -76,13 +76,34 @@ class NewFlag(BaseModel):
 
 @app.post("/api/flags")
 async def create_flag(body: NewFlag, user=Depends(auth.require_user)):
-    existing = store.flag_record(body.name)
-    if existing and existing["owner"] != user["sub"]:
+    """Create (or reconcile) a flag for the caller.
+
+    Order matters because creation is a write against a shared upstream project:
+    1. reserve pre-existing upstream flags to the admin owner, so they can never
+       be adopted by a user,
+    2. claim the name in the registry first (UNIQUE), so a name has one owner,
+    3. adopt an upstream feature of that name if one exists (lost response from
+       an earlier attempt of the same user), else create it once,
+    4. after a timeout, reconcile by name before giving up; never retry the write.
+    """
+    await _seed_flag_registry()
+    rec = store.claim_flag(body.name, user["sub"])
+    if not rec or rec["owner"] != user["sub"]:
         raise HTTPException(404, "flag not found")  # do not reveal another workspace's flag
-    feat = await flagsmith_client.create_feature(body.name, body.description)
-    if not existing:
-        store.register_flag(body.name, feat.get("id"), user["sub"])
-    store.log_audit("integration-agent", "flag_created", {"name": body.name, "id": feat.get("id")}, owner=user["sub"])
+    feat = await flagsmith_client.find_feature(body.name)
+    created = False
+    if not feat:
+        try:
+            feat = await flagsmith_client.create_feature(body.name, body.description)
+            created = True
+        except httpx.TimeoutException:
+            feat = await flagsmith_client.find_feature(body.name)  # did the write land?
+            if not feat:
+                raise  # genuinely unknown: 502, claim stays pending, user can retry safely
+            created = True
+    store.set_flag_feature_id(body.name, feat.get("id"), user["sub"])
+    store.log_audit("integration-agent", "flag_created" if created else "flag_adopted",
+                    {"name": body.name, "id": feat.get("id")}, owner=user["sub"])
     return feat
 
 

@@ -132,6 +132,23 @@ def register_flag(name, feature_id, owner):
     c.close()
 
 
+def claim_flag(name, owner):
+    """Atomically claim a flag name for owner (feature_id pending). Returns the
+    registry record, which may belong to someone else if they won the race."""
+    try:
+        register_flag(name, None, owner)
+    except Exception:
+        pass  # UNIQUE(name): someone already holds it; the read below decides
+    return flag_record(name)
+
+
+def set_flag_feature_id(name, feature_id, owner):
+    c = _conn()
+    c.execute("UPDATE flags_registry SET feature_id=? WHERE name=? AND owner=?", (feature_id, name, owner))
+    c.commit()
+    c.close()
+
+
 def flag_record(name):
     c = _conn()
     r = c.execute("SELECT * FROM flags_registry WHERE name=?", (name,)).fetchone()
