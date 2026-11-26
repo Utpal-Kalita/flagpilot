@@ -34,79 +34,97 @@ export default function GithubPanel() {
 
   return (
     <section>
-      <div className="fpanel">
-        <h2>GitHub repository scan</h2>
-        <p className="muted">
-          Connects with your own fine-grained access token (read-only is enough). There is no
-          GitHub OAuth app yet. The scan is a deterministic pattern search, not AI.
-          {ai && ` AI provider: ${ai.provider_connected ? "connected" : "not connected, rule-based only"}.`}
-        </p>
-        {st && !st.enabled && <p className="muted">GitHub connections are not enabled on this deployment.</p>}
-        {st?.enabled && !st.connected && (
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <input type="password" autoComplete="off" value={token} aria-label="GitHub token"
-              onChange={(e) => setToken(e.target.value)} placeholder="github_pat_..."
-              style={{ flex: 1, minWidth: 200, height: 40, padding: "0 12px" }} />
-            <button className="btn btn--primary btn--sm" disabled={busy || token.length < 10}
-              onClick={() => run("Verifying token with GitHub...", async () => {
-                await api.ghConnect(token); setToken(""); await load();
-              })}>Connect</button>
-          </div>
-        )}
-        {st?.connected && (
-          <div>
-            <p>Connected as <b>{st.login}</b>{st.repo && <> · repo <b>{st.repo}</b></>}</p>
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-              <select value={repo} onChange={(e) => setRepo(e.target.value)} aria-label="Repository"
-                style={{ height: 40, minWidth: 220 }}>
-                <option value="">Select a repository</option>
-                {repos.map((r) => <option key={r.full_name} value={r.full_name}>{r.full_name}</option>)}
-              </select>
-              <button className="btn btn--secondary btn--sm" disabled={busy || !repo}
-                onClick={() => run("Selecting...", async () => {
-                  const r = repos.find((x) => x.full_name === repo);
-                  await api.ghSelect(repo, r?.default_branch || "main"); await load();
-                })}>Select</button>
-              <button className="btn btn--primary btn--sm" disabled={busy || !st.repo}
-                onClick={() => run("Scanning repository...", async () => setResult(await api.ghAnalyse()))}>Scan</button>
-              <button className="btn btn--secondary btn--sm" disabled={busy}
-                onClick={() => run("Disconnecting...", async () => { await api.ghDisconnect(); setResult(null); await load(); })}>Disconnect</button>
+      <div className="fpanel gh-panel">
+        <div className="gh-block">
+          <h2>GitHub repository scan</h2>
+          <p className="muted gh-intro">
+            Connects with your own fine-grained access token (read-only is enough). There is no
+            GitHub OAuth app yet. The scan is a deterministic pattern search, not AI.
+            {ai && ` AI provider: ${ai.provider_connected ? "connected" : "not connected, rule-based only"}.`}
+          </p>
+          {st && !st.enabled && <p className="muted gh-intro">GitHub connections are not enabled on this deployment.</p>}
+          {st?.enabled && !st.connected && (
+            <div className="gh-row">
+              <input type="password" autoComplete="off" value={token} aria-label="GitHub token"
+                onChange={(e) => setToken(e.target.value)} placeholder="github_pat_..."
+                className="gh-input gh-input--mono" />
+              <button className="btn btn--primary btn--sm" disabled={busy || token.length < 10}
+                onClick={() => run("Verifying token with GitHub...", async () => {
+                  await api.ghConnect(token); setToken(""); await load();
+                })}>Connect</button>
             </div>
-          </div>
-        )}
-        <div style={{ marginTop: 16 }}>
+          )}
+          {st?.connected && (
+            <div className="gh-conn">
+              <p className="gh-connected">Connected as <b>{st.login}</b>{st.repo && <> · repo <b>{st.repo}</b></>}</p>
+              <div className="gh-row">
+                <select value={repo} onChange={(e) => setRepo(e.target.value)} aria-label="Repository"
+                  className="gh-select">
+                  <option value="">Select a repository</option>
+                  {repos.map((r) => <option key={r.full_name} value={r.full_name}>{r.full_name}</option>)}
+                </select>
+                <button className="btn btn--secondary btn--sm" disabled={busy || !repo}
+                  onClick={() => run("Selecting...", async () => {
+                    const r = repos.find((x) => x.full_name === repo);
+                    await api.ghSelect(repo, r?.default_branch || "main"); await load();
+                  })}>Select</button>
+                <button className="btn btn--primary btn--sm" disabled={busy || !st.repo}
+                  onClick={() => run("Scanning repository...", async () => setResult(await api.ghAnalyse()))}>Scan</button>
+                <button className="btn btn--secondary btn--sm" disabled={busy}
+                  onClick={() => run("Disconnecting...", async () => { await api.ghDisconnect(); setResult(null); await load(); })}>Disconnect</button>
+              </div>
+            </div>
+          )}
+        </div>
+        <div className="gh-block">
           <h3>Describe a feature</h3>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <div className="gh-row">
             <input value={desc} aria-label="Feature description" onChange={(e) => setDesc(e.target.value)}
               placeholder="Integrate a new checkout experience. Keep the existing one as default."
-              style={{ flex: 1, minWidth: 240, height: 40, padding: "0 12px" }} />
+              className="gh-input" />
             <button className="btn btn--primary btn--sm" disabled={busy || desc.trim().length < 5}
               onClick={() => run("Preparing proposal...", async () => setProp(await api.propose(desc)))}>Propose</button>
           </div>
           {prop && (
-            <div>
-              <p className="muted">
+            <div className="gh-result">
+              <div className="gh-result__head">
+                <span className={`gh-chip ${prop.source === "ai" ? "gh-chip--ai" : "gh-chip--rule"}`}>
+                  {prop.source === "ai" ? "AI" : "rule-based"}
+                </span>
+                <span className="gh-chip">{prop.repo_scanned ? "repo scanned" : "no repo scanned"}</span>
+              </div>
+              <p className="gh-result__meta">
                 Source: {prop.source === "ai" ? "AI provider" : "rule-based (no AI provider connected)"} ·{" "}
                 {prop.repo_scanned ? "repo scanned" : "no repo scanned"} · {prop.note}
               </p>
-              <p>Flag: <code>{prop.flag_name}</code> (disabled by default)</p>
-              <ul>
-                {prop.integration_points.map((p: any, i: number) => <li key={i}><code>{p.path}</code>: {p.reason}</li>)}
-                {prop.steps.map((p: string, i: number) => <li key={"s" + i}>{p}</li>)}
-              </ul>
-              <button className="btn btn--secondary btn--sm" disabled={busy}
-                onClick={() => run(`Creating ${prop.flag_name}...`, async () => { await api.createFlag({ name: prop.flag_name, description: "Proposed by FlagPilot" }); setMsg({ kind: "ok", text: `Created ${prop.flag_name}. See Flags below.` }); })}>
-                Create this flag
-              </button>
+              <p className="gh-flag">Flag: <code>{prop.flag_name}</code> (disabled by default)</p>
+              <div hidden={prop.integration_points.length === 0}>
+                <p className="gh-sub">Integration points</p>
+                <ul className="gh-list">
+                  {prop.integration_points.map((p: any, i: number) => <li key={i}><code>{p.path}</code>: {p.reason}</li>)}
+                </ul>
+              </div>
+              <div>
+                <p className="gh-sub">Steps</p>
+                <ul className="gh-list">
+                  {prop.steps.map((p: string, i: number) => <li key={"s" + i}>{p}</li>)}
+                </ul>
+              </div>
+              <div className="gh-row">
+                <button className="btn btn--secondary btn--sm" disabled={busy}
+                  onClick={() => run(`Creating ${prop.flag_name}...`, async () => { await api.createFlag({ name: prop.flag_name, description: "Proposed by FlagPilot" }); setMsg({ kind: "ok", text: `Created ${prop.flag_name}. See Flags below.` }); })}>
+                  Create this flag
+                </button>
+              </div>
             </div>
           )}
         </div>
         {msg && <p className={msg.kind === "fail" ? "err" : "muted"} role="status">{msg.text}</p>}
         {result && (
-          <div>
+          <div className="gh-scan">
             <p>{result.files_scanned} files scanned{result.truncated ? " (capped)" : ""} · {result.method}</p>
             <p>SDKs: {result.sdks_detected.join(", ") || "none detected"}</p>
-            <ul>
+            <ul className="gh-list">
               {result.flag_usages.slice(0, 20).map((u: any, i: number) => (
                 <li key={i}><code>{u.flag}</code> at {u.path}:{u.line}</li>))}
               {result.hardcoded_flags.slice(0, 20).map((u: any, i: number) => (
