@@ -115,7 +115,7 @@ def validate_proposal(obj):
 
 
 def deterministic_proposal(description, analysis):
-    words = _words(description)
+    words = list(dict.fromkeys(_words(description)))  # de-duplicate, keep order
     name = "_".join(words[:4]) or "new_feature"
     name = _re.sub(r"[^a-z0-9_]", "", name)
     if not name or not name[0].isalpha():

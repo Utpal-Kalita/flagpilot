@@ -130,7 +130,7 @@ def test_deterministic_proposal_uses_repo_paths_and_is_labelled():
     r = asyncio.run(ai.propose_integration(
         "Integrate a new checkout experience using Flagsmith. Keep the existing checkout as the default", analysis))
     assert r["source"] == "deterministic" and r["default_enabled"] is False
-    assert r["flag_name"].startswith("checkout")
+    assert r["flag_name"] == "checkout"
     assert [p["path"] for p in r["integration_points"]] == ["src/checkout/Cart.tsx"]
 
 

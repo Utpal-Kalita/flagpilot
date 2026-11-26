@@ -228,8 +228,8 @@ def test_direct_upstream_creation_race_is_never_adopted():
     user must NOT end up owning it."""
     real_seed = main._seed_flag_registry
 
-    async def seed_then_race():
-        await real_seed()
+    async def seed_then_race(feats=None):
+        await real_seed(feats)
         if _count("raced_name_flag") == 0:
             FAKE_FLAGS.append({"id": 500, "name": "raced_name_flag", "description": "made by someone else"})
 
@@ -265,3 +265,10 @@ def test_lost_response_adoption_requires_matching_operation_id():
         assert store.flag_record("provenance_flag")["op_id"] in up["description"]
     finally:
         flagsmith_client.create_feature = real
+
+
+def test_listing_hides_internal_operation_marker():
+    as_user(USER_A)
+    assert client.post("/api/flags", json={"name": "marker_hidden_flag", "description": "hello"}).status_code == 200
+    listed = [f for f in client.get("/api/flags").json() if f["name"] == "marker_hidden_flag"]
+    assert listed and "flagpilot-op" not in listed[0]["description"] and listed[0]["description"] == "hello"

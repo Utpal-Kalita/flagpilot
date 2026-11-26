@@ -2,7 +2,9 @@
 
 AI proposes. Flagsmith controls. Monitoring verifies. Humans approve.
 """
+import asyncio
 import os
+import re
 import random
 import time
 
@@ -31,12 +33,12 @@ app.add_middleware(
 ADMIN_OWNER = os.environ.get("FLAGPILOT_ADMIN_OWNER") or ("admin" if auth.AUTH_ENABLED else "dev")
 
 
-async def _seed_flag_registry():
+async def _seed_flag_registry(feats=None):
     """Reserve every flag that already exists in the Flagsmith project to the
     admin owner, unless a user already owns it through FlagPilot."""
     try:
-        for feat in await flagsmith_client.list_features():
-            store.seed_flag_owner(feat["name"], feat.get("id"), ADMIN_OWNER)
+        feats = feats if feats is not None else await flagsmith_client.list_features()
+        await asyncio.to_thread(store.seed_flag_owners, feats, ADMIN_OWNER)
     except Exception:
         pass  # seeding is best-effort; registry checks still enforce ownership
 
@@ -63,10 +65,16 @@ async def _upstream_timeout(request, exc):
 @app.get("/api/flags")
 async def list_flags(user=Depends(auth.require_user)):
     """Live Flagsmith state for the flags the caller owns — never the whole project."""
-    await _seed_flag_registry()
-    owned = {r["name"] for r in store.list_flag_records(user["sub"])}
     feats = await flagsmith_client.list_features()
-    return [f for f in feats if f["name"] in owned]
+    await _seed_flag_registry(feats)
+    owned = {r["name"] for r in store.list_flag_records(user["sub"])}
+    out = []
+    for f in feats:
+        if f["name"] in owned:
+            # the operation marker is internal provenance, not user-facing text
+            f = {**f, "description": re.sub(r"\s*\[flagpilot-op:[0-9a-f]+\]", "", f.get("description") or "")}
+            out.append(f)
+    return out
 
 
 class NewFlag(BaseModel):

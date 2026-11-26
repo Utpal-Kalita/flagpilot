@@ -96,10 +96,21 @@ class _Cursor:
         return self._cur.lastrowid
 
 
+import threading
+_tls = threading.local()
+
+
 class _Conn:
     def __init__(self):
         if USE_PG:
-            self._c = psycopg.connect(DATABASE_URL, row_factory=dict_row, autocommit=False)
+            # One connection per thread, reused: opening a pooler connection costs
+            # ~0.5-1s from far away, and a request makes many small queries.
+            c = getattr(_tls, "pg", None)
+            if c is None or c.closed or c.broken:
+                c = psycopg.connect(DATABASE_URL, row_factory=dict_row, autocommit=False,
+                                    connect_timeout=15)
+                _tls.pg = c
+            self._c = c
         else:
             self._c = sqlite3.connect(DB_PATH)
             self._c.row_factory = sqlite3.Row
@@ -117,7 +128,13 @@ class _Conn:
         self._c.commit()
 
     def close(self):
-        self._c.close()
+        if USE_PG:
+            try:
+                self._c.rollback()  # end any open transaction; keep the connection
+            except Exception:
+                _tls.pg = None
+        else:
+            self._c.close()
 
 
 def _conn():
@@ -188,6 +205,25 @@ def seed_flag_owner(name, feature_id, owner):
     """Reserve a pre-existing Flagsmith flag to an owner if not yet registered."""
     if not flag_record(name):
         register_flag(name, feature_id, owner)
+
+
+def seed_flag_owners(features, owner):
+    """Bulk version of seed_flag_owner: one connection, one read, inserts only
+    names not yet registered (UNIQUE(name) still arbitrates races)."""
+    c = _conn()
+    try:
+        have = {r["name"] for r in c.execute("SELECT name FROM flags_registry")}
+        for feat in features:
+            if feat["name"] in have:
+                continue
+            try:
+                c.execute("INSERT INTO flags_registry(ts,name,feature_id,owner) VALUES(?,?,?,?)",
+                          (time.time(), feat["name"], feat.get("id"), owner))
+                c.commit()
+            except Exception:
+                c._c.rollback()
+    finally:
+        c.close()
 
 
 def init():
