@@ -1,0 +1,116 @@
+import os
+import tempfile
+
+os.environ["FLAGPILOT_DB"] = tempfile.mktemp(suffix=".db")
+for _k in ("DATABASE_URL", "SUPABASE_DB_HOST", "SUPABASE_DB_USER",
+           "SUPABASE_DB_NAME", "SUPABASE_DB_PASSWORD", "FLAGPILOT_ADMIN_OWNER"):
+    os.environ.pop(_k, None)
+os.environ["SUPABASE_AUTH_URL"] = "https://example.supabase.co"
+os.environ["SUPABASE_PUBLISHABLE_KEY"] = "test-key"
+import asyncio
+
+import pytest
+from cryptography.fernet import Fernet
+from fastapi.testclient import TestClient
+
+from app import ai, auth, github_integration as gh, main, store
+
+USER_A = {"sub": "gh-a", "email": "a@example.com"}
+USER_B = {"sub": "gh-b", "email": "b@example.com"}
+client = TestClient(main.app)
+store.init()
+SECRET_TOKEN = "github_pat_FAKE_SECRET_123"
+
+
+@pytest.fixture(autouse=True)
+def env(monkeypatch):
+    monkeypatch.setenv("FLAGPILOT_SECRET_KEY", Fernet.generate_key().decode())
+
+    async def verify(token):
+        if token != SECRET_TOKEN:
+            raise PermissionError
+        return {"login": "octo"}
+
+    async def repos(token):
+        return [{"full_name": "octo/app", "private": True, "default_branch": "main"}]
+
+    async def analyse(token, repo, branch, known=()):
+        return {"files_scanned": 1, "flag_usages": [], "method": "x"}
+
+    monkeypatch.setattr(gh, "verify_token", verify)
+    monkeypatch.setattr(gh, "list_repos", repos)
+    monkeypatch.setattr(gh, "analyse_repo", analyse)
+    store.gh_delete("gh-a"); store.gh_delete("gh-b")
+
+
+def as_user(u):
+    main.app.dependency_overrides[auth.require_user] = lambda: u
+
+
+def test_connect_rejects_bad_token_and_never_echoes_token():
+    as_user(USER_A)
+    assert client.post("/api/github/connect", json={"token": "nope"}).status_code == 400
+    r = client.post("/api/github/connect", json={"token": SECRET_TOKEN})
+    assert r.status_code == 200 and SECRET_TOKEN not in r.text
+    assert SECRET_TOKEN not in client.get("/api/github/status").text
+    assert SECRET_TOKEN not in (store.gh_get("gh-a")["token_enc"])  # stored encrypted
+
+
+def test_connections_are_per_user_and_selection_checks_access():
+    as_user(USER_A)
+    client.post("/api/github/connect", json={"token": SECRET_TOKEN})
+    assert client.post("/api/github/select", json={"repo": "evil/other"}).status_code == 404
+    assert client.post("/api/github/select", json={"repo": "octo/app"}).status_code == 200
+    assert client.post("/api/github/analyse").status_code == 200
+    as_user(USER_B)
+    assert client.get("/api/github/status").json()["connected"] is False
+    assert client.get("/api/github/repos").status_code == 409
+    assert client.post("/api/github/analyse").status_code == 409
+
+
+def test_disabled_without_secret_key(monkeypatch):
+    monkeypatch.delenv("FLAGPILOT_SECRET_KEY")
+    as_user(USER_A)
+    assert client.post("/api/github/connect", json={"token": SECRET_TOKEN}).status_code == 503
+
+
+def test_analyse_source_finds_usage_and_hardcoded_flags():
+    files = {"a.py": 'import flagsmith\nif flags.is_feature_enabled("new_checkout"):\n    pass\nENABLE_OLD_UI = True\n',
+             "b.ts": 'client.isFeatureEnabled("beta_search")'}
+    out = gh.analyse_source(files, known_flags=["new_checkout"])
+    assert out["sdks_detected"] == ["flagsmith"]
+    assert {u["flag"] for u in out["flag_usages"]} == {"new_checkout", "beta_search"}
+    assert out["hardcoded_flags"][0]["name"] == "ENABLE_OLD_UI"
+    assert out["flags_used_but_not_in_flagpilot"] == ["beta_search"]
+    assert "not AI" in out["method"]
+
+
+def test_ai_validation_rejects_malformed():
+    for bad in ['{"decision":"explode","risk":"low","rationale":"x"}', "not json",
+                '{"decision":"hold","risk":"low"}', '[]']:
+        with pytest.raises(ai.AIError):
+            ai.parse(bad)
+    assert ai.parse('{"decision":"hold","risk":"medium","rationale":"watch"}')["decision"] == "hold"
+
+
+def test_ai_without_provider_is_labelled_deterministic(monkeypatch):
+    monkeypatch.delenv("FLAGPILOT_AI_PROVIDER_URL", raising=False)
+    r = asyncio.run(ai.assess({"error_rate": 0.2, "threshold": 0.05}))
+    assert r["source"] == "deterministic" and "no AI provider" in r["fallback_reason"]
+    assert r["decision"] == "rollback"
+
+
+def test_ai_fake_provider_ok_and_bad_output_falls_back():
+    async def good(s):
+        return '{"decision":"hold","risk":"medium","rationale":"watch"}'
+
+    async def bad(s):
+        return "I think you should rollback"
+
+    async def boom(s):
+        raise TimeoutError("slow")
+
+    assert asyncio.run(ai.assess({"error_rate": 0.01}, call=good))["source"] == "ai"
+    for c in (bad, boom):
+        r = asyncio.run(ai.assess({"error_rate": 0.01}, call=c))
+        assert r["source"] == "deterministic" and r["fallback_reason"]

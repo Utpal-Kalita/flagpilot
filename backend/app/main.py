@@ -12,7 +12,7 @@ from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
-from . import auth, detection, flagsmith_client, store
+from . import ai, auth, detection, flagsmith_client, github_integration as gh, store
 
 app = FastAPI(title="FlagPilot", version="0.1.0")
 
@@ -324,3 +324,93 @@ def audit(user=Depends(auth.require_user)):
         "SELECT * FROM audit_log WHERE owner=? ORDER BY id DESC LIMIT 100", (user["sub"],))]
     c.close()
     return rows
+
+
+# ---- GitHub (end-user, token-based) and AI status ---------------------------
+class GhConnect(BaseModel):
+    token: str
+
+
+class GhSelect(BaseModel):
+    repo: str
+    branch: str = "main"
+
+
+def _gh_token(user):
+    if not gh.available():
+        raise HTTPException(503, "GitHub connections are not enabled on this deployment")
+    rec = store.gh_get(user["sub"])
+    if not rec:
+        raise HTTPException(409, "connect GitHub first")
+    return rec, gh.decrypt(rec["token_enc"])
+
+
+@app.get("/api/github/status")
+async def github_status(user=Depends(auth.require_user)):
+    rec = store.gh_get(user["sub"])
+    return {"enabled": gh.available(), "connected": bool(rec),
+            "login": rec["login"] if rec else None, "repo": rec["repo"] if rec else None,
+            "branch": rec["branch"] if rec else None,
+            "mode": "personal access token (no OAuth app configured)"}
+
+
+@app.post("/api/github/connect")
+async def github_connect(body: GhConnect, user=Depends(auth.require_user)):
+    if not gh.available():
+        raise HTTPException(503, "GitHub connections are not enabled on this deployment")
+    try:
+        who = await gh.verify_token(body.token.strip())
+    except PermissionError:
+        raise HTTPException(400, "GitHub rejected this token")
+    store.gh_save(user["sub"], who["login"], gh.encrypt(body.token.strip()))
+    store.log_audit("user", "github_connected", {"login": who["login"]}, owner=user["sub"])
+    return {"connected": True, "login": who["login"]}
+
+
+@app.delete("/api/github/connect")
+async def github_disconnect(user=Depends(auth.require_user)):
+    store.gh_delete(user["sub"])
+    return {"connected": False}
+
+
+@app.get("/api/github/repos")
+async def github_repos(user=Depends(auth.require_user)):
+    _, tok = _gh_token(user)
+    return await gh.list_repos(tok)
+
+
+@app.post("/api/github/select")
+async def github_select(body: GhSelect, user=Depends(auth.require_user)):
+    _, tok = _gh_token(user)
+    allowed = {r["full_name"] for r in await gh.list_repos(tok)}
+    if body.repo not in allowed:
+        raise HTTPException(404, "repository not accessible with your token")
+    store.gh_select(user["sub"], body.repo, body.branch)
+    return {"repo": body.repo, "branch": body.branch}
+
+
+@app.post("/api/github/analyse")
+async def github_analyse(user=Depends(auth.require_user)):
+    rec, tok = _gh_token(user)
+    if not rec["repo"]:
+        raise HTTPException(409, "select a repository first")
+    flags = [f["name"] for f in store.list_flag_records(user["sub"])]
+    res = await gh.analyse_repo(tok, rec["repo"], rec["branch"] or "main", flags)
+    store.log_audit("integration-agent", "repo_analysed", {"repo": rec["repo"], "files": res["files_scanned"]}, owner=user["sub"])
+    return res
+
+
+@app.get("/api/ai/status")
+async def ai_status(user=Depends(auth.require_user)):
+    return {"provider_connected": ai.configured(),
+            "mode": "ai" if ai.configured() else "deterministic only (no AI provider connected)"}
+
+
+class AssessIn(BaseModel):
+    error_rate: float
+    threshold: float = 0.05
+
+
+@app.post("/api/ai/assess")
+async def ai_assess(body: AssessIn, user=Depends(auth.require_user)):
+    return await ai.assess(body.model_dump())

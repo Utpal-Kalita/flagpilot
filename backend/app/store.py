@@ -58,6 +58,9 @@ CREATE TABLE IF NOT EXISTS flags_registry(
     ts REAL NOT NULL, name TEXT NOT NULL UNIQUE, feature_id INTEGER,
     owner TEXT NOT NULL DEFAULT ''
 );
+CREATE TABLE IF NOT EXISTS github_connections(
+    owner TEXT PRIMARY KEY, login TEXT NOT NULL, token_enc TEXT NOT NULL, repo TEXT, branch TEXT
+);
 CREATE TABLE IF NOT EXISTS audit_log(
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     ts REAL NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL, detail TEXT, owner TEXT NOT NULL DEFAULT ''
@@ -398,3 +401,30 @@ def list_plans(owner=""):
         rows.append(d)
     c.close()
     return rows
+
+
+def gh_save(owner, login, token_enc):
+    c = _conn()
+    c.execute("DELETE FROM github_connections WHERE owner=?", (owner,))
+    c.execute("INSERT INTO github_connections(owner,login,token_enc,repo,branch) VALUES(?,?,?,NULL,NULL)",
+              (owner, login, token_enc))
+    c.commit(); c.close()
+
+
+def gh_get(owner):
+    c = _conn()
+    r = c.execute("SELECT * FROM github_connections WHERE owner=?", (owner,)).fetchone()
+    c.close()
+    return dict(r) if r else None
+
+
+def gh_select(owner, repo, branch):
+    c = _conn()
+    c.execute("UPDATE github_connections SET repo=?, branch=? WHERE owner=?", (repo, branch, owner))
+    c.commit(); c.close()
+
+
+def gh_delete(owner):
+    c = _conn()
+    c.execute("DELETE FROM github_connections WHERE owner=?", (owner,))
+    c.commit(); c.close()
