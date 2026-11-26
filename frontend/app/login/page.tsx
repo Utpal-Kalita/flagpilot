@@ -18,13 +18,13 @@ export default function Login() {
       setMsg("Auth is not configured yet (missing NEXT_PUBLIC_SUPABASE_* env).");
       return;
     }
-    const { error } =
+    const res =
       mode === "signin"
         ? await supabase.auth.signInWithPassword({ email, password })
         : await supabase.auth.signUp({ email, password });
-    if (error) setMsg(error.message);
-    else if (mode === "signup") setMsg("Check your email to confirm, then sign in.");
-    else router.push("/dashboard");
+    if (res.error) setMsg(res.error.message);
+    else if (res.data.session) router.push("/dashboard");
+    else setMsg("Check your email to confirm, then sign in.");
   }
 
   return (

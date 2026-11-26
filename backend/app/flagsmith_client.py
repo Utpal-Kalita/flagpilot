@@ -45,14 +45,20 @@ async def list_features():
 
 
 async def create_feature(name: str, description: str = ""):
-    async with httpx.AsyncClient(timeout=15) as c:
-        r = await c.post(
-            f"{BASE}/projects/{PROJECT_ID}/features/",
-            headers=_headers(),
-            json={"name": name, "description": description},
-        )
-        r.raise_for_status()
-        return r.json()
+    last = None
+    for _ in range(3):  # Flagsmith connects are occasionally slow; retry connect/read timeouts only
+        try:
+            async with httpx.AsyncClient(timeout=httpx.Timeout(30, connect=20)) as c:
+                r = await c.post(
+                    f"{BASE}/projects/{PROJECT_ID}/features/",
+                    headers=_headers(),
+                    json={"name": name, "description": description},
+                )
+            r.raise_for_status()
+            return r.json()
+        except (httpx.ConnectTimeout, httpx.ReadTimeout) as e:
+            last = e
+    raise last
 
 
 async def get_feature_state(environment: str, feature_id: int):

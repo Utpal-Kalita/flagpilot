@@ -22,6 +22,8 @@ async function req(path: string, init?: RequestInit) {
 
 export const api = {
   flags: () => req("/api/flags"),
+  createFlag: (body: { name: string; description?: string }) =>
+    req("/api/flags", { method: "POST", body: JSON.stringify(body) }),
   plans: () => req("/api/rollouts"),
   prepareRollout: (body: { flag: string; feature_id: number; environment: string; stages: number[] }) =>
     req("/api/rollouts", { method: "POST", body: JSON.stringify(body) }),

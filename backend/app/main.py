@@ -7,6 +7,8 @@ import random
 import time
 
 from fastapi import Depends, FastAPI, HTTPException
+import httpx
+from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
@@ -51,6 +53,12 @@ def health():
 
 
 # ---- Flags (Ship) ----
+
+@app.exception_handler(httpx.TimeoutException)
+async def _upstream_timeout(request, exc):
+    # JSON 502 (CORS middleware still decorates it) instead of a bare 500
+    return JSONResponse({"detail": "Flagsmith did not respond in time, try again"}, status_code=502)
+
 
 @app.get("/api/flags")
 async def list_flags(user=Depends(auth.require_user)):

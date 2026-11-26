@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { api } from "../../lib/api";
+import { supabase } from "../../lib/supabase";
 
 type Flag = { id: number; name: string; description?: string };
 type Plan = {
@@ -36,6 +37,7 @@ export default function Dashboard() {
   const [busy, setBusy] = useState<string>("");
   const [alloc, setAlloc] = useState<Record<number, { text: string; warn: boolean }>>({});
   const [error, setError] = useState<string>("");
+  const [newFlag, setNewFlag] = useState<string>("");
 
   const refresh = useCallback(async () => {
     try {
@@ -62,6 +64,16 @@ export default function Dashboard() {
     finally { setBusy(""); }
   }
 
+  async function signOut() {
+    try { await supabase?.auth.signOut(); } catch { /* ignore */ }
+    try {
+      Object.keys(window.localStorage)
+        .filter((k) => k.startsWith("sb-") && k.endsWith("-auth-token"))
+        .forEach((k) => window.localStorage.removeItem(k));
+    } catch { /* ignore */ }
+    window.location.href = "/login";
+  }
+
   return (
     <>
       <header className="nav">
@@ -74,7 +86,7 @@ export default function Dashboard() {
             <div className="nav__item"><Link className="nav__link" href="/">Home</Link></div>
           </nav>
           <div className="nav__actions">
-            <Link className="btn btn--secondary btn--sm" href="/login">Sign out</Link>
+            <button className="btn btn--secondary btn--sm" onClick={signOut}>Sign out</button>
           </div>
         </div>
       </header>
@@ -92,6 +104,34 @@ export default function Dashboard() {
           <section>
             <div className="fpanel">
               <h2>Flags</h2>
+              {flags.length === 0 && (
+                <p className="muted">
+                  No flags yet. Create your first one — FlagPilot creates it in your Flagsmith
+                  project and only you can see it.
+                </p>
+              )}
+              <div className="prow">
+                <input
+                  value={newFlag}
+                  onChange={(e) => setNewFlag(e.target.value)}
+                  placeholder="new_flag_name"
+                  aria-label="New flag name"
+                  style={{ flex: 1, minWidth: 180, height: 40, padding: "0 12px",
+                    background: "var(--bg)", color: "var(--ink)",
+                    border: "1px solid color-mix(in oklab, var(--ink) 16%, transparent)",
+                    borderRadius: "var(--r-sm)", font: "400 14px/1 var(--font-mono)" }}
+                />
+                <button
+                  className="btn btn--primary btn--sm"
+                  disabled={!!busy || !/^[a-z][a-z0-9_]{2,}$/.test(newFlag)}
+                  onClick={() => act("create-flag", async () => {
+                    await api.createFlag({ name: newFlag, description: "Created from the FlagPilot console" });
+                    setNewFlag("");
+                  })}
+                >
+                  Create flag
+                </button>
+              </div>
               {flags.map((f) => (
                 <div key={f.id} className="prow">
                   <code>{f.name}</code>
