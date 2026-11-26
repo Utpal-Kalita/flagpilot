@@ -17,9 +17,16 @@ Built for Toggle Wars (WeMakeDevs × Flagsmith hackathon), Track 2.
 - Detection is deterministic (thresholds on failure rates, including exposed-cohort rates), not LLM judgement.
 - Demo traffic is synthetic and labelled as such everywhere.
 
+## Honesty boundaries
+
+- GitHub: the user pastes a personal access token (no OAuth app). It is stored encrypted and never returned or logged. The repository scan is regex based and labelled "not AI". Pull-request creation is not built.
+- AI: no runtime provider is configured by default. "Describe a feature" proposals come from rule-based logic, are schema-validated, labelled `deterministic`, default to flag OFF and create nothing until approved. If a provider is configured, its output must pass the same schema or the deterministic fallback is used and marked.
+- Telemetry: unauthenticated writes land in an isolated "public" scope with size limits and rate limits (429/413). This is abuse limiting, not a claim of full security.
+- Flags are only created upstream with a provenance marker; a same-name flag FlagPilot did not write is refused (409), never adopted.
+
 ## Configuration
 
-Backend env: `FLAGSMITH_MGMT_TOKEN`, `FLAGSMITH_PROJECT_ID`, `FLAGSMITH_DEV_ENV_KEY`, `FLAGSMITH_PROD_ENV_KEY`, `SUPABASE_DB_HOST`, `SUPABASE_DB_USER`, `SUPABASE_DB_NAME`, `SUPABASE_DB_PASSWORD`, `SUPABASE_AUTH_URL`, `SUPABASE_PUBLISHABLE_KEY`. Secrets are deploy-time only; Flagsmith environment keys in code defaults are client-side evaluation keys, public by design.
+Backend env: `FLAGSMITH_MGMT_TOKEN`, `FLAGSMITH_PROJECT_ID`, `FLAGSMITH_DEV_ENV_KEY`, `FLAGSMITH_PROD_ENV_KEY`, `SUPABASE_DB_HOST`, `SUPABASE_DB_USER`, `SUPABASE_DB_NAME`, `SUPABASE_DB_PASSWORD`, `SUPABASE_AUTH_URL`, `SUPABASE_PUBLISHABLE_KEY`. Also: `FLAGPILOT_SECRET_KEY` (Fernet key encrypting stored GitHub tokens), `FLAGPILOT_ADMIN_OWNER` (Supabase user id that owns admin-reserved shared flags), optional `FLAGPILOT_AI_PROVIDER_URL`, `FLAGPILOT_AI_API_KEY`, `FLAGPILOT_AI_MODEL`. Secrets are deploy-time only; Flagsmith environment keys in code defaults are client-side evaluation keys, public by design.
 
 ## Tests
 
