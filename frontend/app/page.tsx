@@ -53,7 +53,7 @@ export default function Home() {
                     </div>
                     <div className="win__row">
                       <span>Planned target</span>
-                      <span className="muted">stage 2/4 · 10%</span>
+                      <span className="muted">stage 1/4 · 10%</span>
                     </div>
                     <div className="win__row">
                       <span>Effective now</span>
@@ -128,7 +128,7 @@ export default function Home() {
                 <div className="win__body">
                   <div className="win__row">
                     <span>Plan target</span>
-                    <span className="muted">10% at stage 2/4</span>
+                    <span className="muted">10% at stage 1/4</span>
                   </div>
                   <div className="win__row">
                     <span>Effective allocation</span>
