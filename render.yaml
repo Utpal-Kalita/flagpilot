@@ -31,6 +31,12 @@ services:
         sync: false
       - key: FLAGPILOT_ADMIN_OWNER
         sync: false
+      - key: FLAGPILOT_AI_PROVIDER_URL   # optional: https://generativelanguage.googleapis.com/v1beta/openai/chat/completions
+        sync: false
+      - key: FLAGPILOT_AI_API_KEY        # optional, free-tier key; unset = rule-based only
+        sync: false
+      - key: FLAGPILOT_AI_MODEL          # optional: gemini-3.5-flash-lite
+        sync: false
       - key: FLAGPILOT_SECRET_KEY   # Fernet key; encrypts users' stored GitHub tokens
         sync: false
       - key: PYTHON_VERSION
