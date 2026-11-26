@@ -12,6 +12,8 @@ export default function GithubPanel() {
   const [result, setResult] = useState<any>(null);
   const [msg, setMsg] = useState<{ kind: string; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [desc, setDesc] = useState("");
+  const [prop, setProp] = useState<any>(null);
 
   const load = useCallback(async () => {
     try {
@@ -25,7 +27,7 @@ export default function GithubPanel() {
 
   async function run(label: string, fn: () => Promise<void>) {
     setBusy(true); setMsg({ kind: "pending", text: label });
-    try { await fn(); setMsg(null); }
+    try { await fn(); setMsg((m) => (m && m.kind === "ok" ? m : null)); }
     catch (e) { setMsg({ kind: "fail", text: String(e) }); }
     finally { setBusy(false); }
   }
@@ -72,6 +74,33 @@ export default function GithubPanel() {
             </div>
           </div>
         )}
+        <div style={{ marginTop: 16 }}>
+          <h3>Describe a feature</h3>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <input value={desc} aria-label="Feature description" onChange={(e) => setDesc(e.target.value)}
+              placeholder="Integrate a new checkout experience. Keep the existing one as default."
+              style={{ flex: 1, minWidth: 240, height: 40, padding: "0 12px" }} />
+            <button className="btn btn--primary btn--sm" disabled={busy || desc.trim().length < 5}
+              onClick={() => run("Preparing proposal...", async () => setProp(await api.propose(desc)))}>Propose</button>
+          </div>
+          {prop && (
+            <div>
+              <p className="muted">
+                Source: {prop.source === "ai" ? "AI provider" : "rule-based (no AI provider connected)"} ·{" "}
+                {prop.repo_scanned ? "repo scanned" : "no repo scanned"} · {prop.note}
+              </p>
+              <p>Flag: <code>{prop.flag_name}</code> (disabled by default)</p>
+              <ul>
+                {prop.integration_points.map((p: any, i: number) => <li key={i}><code>{p.path}</code>: {p.reason}</li>)}
+                {prop.steps.map((p: string, i: number) => <li key={"s" + i}>{p}</li>)}
+              </ul>
+              <button className="btn btn--secondary btn--sm" disabled={busy}
+                onClick={() => run(`Creating ${prop.flag_name}...`, async () => { await api.createFlag({ name: prop.flag_name, description: "Proposed by FlagPilot" }); setMsg({ kind: "ok", text: `Created ${prop.flag_name}. See Flags below.` }); })}>
+                Create this flag
+              </button>
+            </div>
+          )}
+        </div>
         {msg && <p className={msg.kind === "fail" ? "err" : "muted"} role="status">{msg.text}</p>}
         {result && (
           <div>

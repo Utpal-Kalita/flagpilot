@@ -27,6 +27,7 @@ export const api = {
   ghRepos: () => req("/api/github/repos"),
   ghSelect: (repo: string, branch: string) => req("/api/github/select", { method: "POST", body: JSON.stringify({ repo, branch }) }),
   ghAnalyse: () => req("/api/github/analyse", { method: "POST" }),
+  propose: (description: string) => req("/api/integrate/propose", { method: "POST", body: JSON.stringify({ description }) }),
   aiStatus: () => req("/api/ai/status"),
   flags: () => req("/api/flags"),
   createFlag: (body: { name: string; description?: string }) =>

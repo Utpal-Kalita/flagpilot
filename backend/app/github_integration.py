@@ -120,5 +120,6 @@ async def analyse_repo(token, repo, branch, known_flags=()):
         files[p] = await fetch_file(token, repo, p, branch)
     out = analyse_source(files, known_flags)
     out["files_scanned"] = len(files)
+    out["file_paths"] = sorted(files)
     out["truncated"] = len(paths) >= _MAX_FILES
     return out

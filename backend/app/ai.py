@@ -78,3 +78,87 @@ async def assess(summary, call=None):
     except (AIError, httpx.HTTPError, KeyError, IndexError, TypeError, OSError) as e:
         return {**deterministic(summary), "source": "deterministic",
                 "fallback_reason": f"AI call failed validation or transport: {type(e).__name__}"}
+
+
+# ---- Feature-integration proposal -------------------------------------------
+import re as _re
+
+_STOP = {"a", "an", "the", "new", "using", "with", "keep", "existing", "default", "as", "integrate",
+         "flagsmith", "and", "to", "for", "of", "in", "on", "add", "build", "feature", "experience"}
+
+
+def _words(text):
+    return [w for w in _re.findall(r"[a-z0-9]+", text.lower()) if w not in _STOP and len(w) > 2]
+
+
+def validate_proposal(obj):
+    """Strict schema for an integration proposal. Raises AIError."""
+    if not isinstance(obj, dict):
+        raise AIError("not an object")
+    name = obj.get("flag_name")
+    if not isinstance(name, str) or not _re.fullmatch(r"[a-z][a-z0-9_]{2,60}", name):
+        raise AIError("bad flag_name")
+    if obj.get("default_enabled") is not False:
+        raise AIError("default_enabled must be false (existing behaviour stays default)")
+    pts = obj.get("integration_points")
+    if not isinstance(pts, list) or len(pts) > 20:
+        raise AIError("bad integration_points")
+    clean = []
+    for p in pts:
+        if not (isinstance(p, dict) and isinstance(p.get("path"), str) and isinstance(p.get("reason"), str)):
+            raise AIError("bad integration point")
+        clean.append({"path": p["path"][:300], "reason": p["reason"][:300]})
+    steps = obj.get("steps")
+    if not isinstance(steps, list) or not all(isinstance(x, str) for x in steps) or len(steps) > 12:
+        raise AIError("bad steps")
+    return {"flag_name": name, "default_enabled": False, "integration_points": clean, "steps": steps}
+
+
+def deterministic_proposal(description, analysis):
+    words = _words(description)
+    name = "_".join(words[:4]) or "new_feature"
+    name = _re.sub(r"[^a-z0-9_]", "", name)
+    if not name or not name[0].isalpha():
+        name = "ff_" + name
+    paths = (analysis or {}).get("file_paths", [])
+    hits = [p for p in paths if any(w in p.lower() for w in words)][:10]
+    pts = [{"path": p, "reason": "file path matches the feature description"} for p in hits]
+    for u in (analysis or {}).get("flag_usages", [])[:5]:
+        pts.append({"path": u["path"], "reason": f"existing flag check `{u['flag']}` shows the project's flag pattern"})
+    steps = [f"Create flag `{name}` in Flagsmith, disabled by default.",
+             "Wrap the new code path in a flag check; the existing behaviour stays the default branch.",
+             "Roll out in stages with monitoring and approval."]
+    return validate_proposal({"flag_name": name, "default_enabled": False,
+                              "integration_points": pts, "steps": steps})
+
+
+async def _call_provider_proposal(payload):
+    async with httpx.AsyncClient(timeout=30) as c:
+        r = await c.post(
+            os.environ["FLAGPILOT_AI_PROVIDER_URL"],
+            headers={"Authorization": f"Bearer {os.environ['FLAGPILOT_AI_API_KEY']}"},
+            json={"model": os.environ.get("FLAGPILOT_AI_MODEL", ""),
+                  "response_format": {"type": "json_object"},
+                  "messages": [
+                      {"role": "system", "content": "Reply ONLY with JSON {flag_name: snake_case, default_enabled: false, integration_points: [{path, reason}], steps: [string]}."},
+                      {"role": "user", "content": json.dumps(payload)}]})
+    r.raise_for_status()
+    return r.json()["choices"][0]["message"]["content"]
+
+
+async def propose_integration(description, analysis, call=None):
+    """Never raises. source='ai' only when a provider returned schema-valid JSON."""
+    if call is None and not configured():
+        return {**deterministic_proposal(description, analysis), "source": "deterministic",
+                "fallback_reason": "no AI provider connected"}
+    try:
+        raw = await (call or _call_provider_proposal)({"description": description,
+                                                       "file_paths": (analysis or {}).get("file_paths", [])[:200]})
+        try:
+            res = validate_proposal(json.loads(raw))
+        except ValueError as e:
+            raise AIError(str(e))
+        return {**res, "source": "ai"}
+    except (AIError, httpx.HTTPError, KeyError, IndexError, TypeError, OSError) as e:
+        return {**deterministic_proposal(description, analysis), "source": "deterministic",
+                "fallback_reason": f"AI call failed validation or transport: {type(e).__name__}"}

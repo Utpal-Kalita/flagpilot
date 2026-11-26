@@ -114,3 +114,42 @@ def test_ai_fake_provider_ok_and_bad_output_falls_back():
     for c in (bad, boom):
         r = asyncio.run(ai.assess({"error_rate": 0.01}, call=c))
         assert r["source"] == "deterministic" and r["fallback_reason"]
+
+
+def test_proposal_schema_rejects_bad_and_enabled_by_default():
+    base = {"flag_name": "new_checkout", "default_enabled": False, "integration_points": [], "steps": ["a"]}
+    assert ai.validate_proposal(base)["flag_name"] == "new_checkout"
+    for bad in ({**base, "flag_name": "Bad Name"}, {**base, "default_enabled": True},
+                {**base, "integration_points": [{"path": 1}]}, {**base, "steps": "x"}, []):
+        with pytest.raises(ai.AIError):
+            ai.validate_proposal(bad)
+
+
+def test_deterministic_proposal_uses_repo_paths_and_is_labelled():
+    analysis = {"file_paths": ["src/checkout/Cart.tsx", "src/home.tsx"], "flag_usages": []}
+    r = asyncio.run(ai.propose_integration(
+        "Integrate a new checkout experience using Flagsmith. Keep the existing checkout as the default", analysis))
+    assert r["source"] == "deterministic" and r["default_enabled"] is False
+    assert r["flag_name"].startswith("checkout")
+    assert [p["path"] for p in r["integration_points"]] == ["src/checkout/Cart.tsx"]
+
+
+def test_proposal_fake_provider_good_and_bad():
+    async def good(p):
+        return ('{"flag_name":"new_checkout","default_enabled":false,'
+                '"integration_points":[{"path":"a.py","reason":"r"}],"steps":["s"]}')
+
+    async def enabled(p):
+        return '{"flag_name":"new_checkout","default_enabled":true,"integration_points":[],"steps":[]}'
+
+    assert asyncio.run(ai.propose_integration("checkout thing", None, call=good))["source"] == "ai"
+    r = asyncio.run(ai.propose_integration("checkout thing", None, call=enabled))
+    assert r["source"] == "deterministic" and r["fallback_reason"]
+
+
+def test_propose_endpoint_creates_nothing_and_validates_length():
+    as_user(USER_A)
+    assert client.post("/api/integrate/propose", json={"description": "x"}).status_code == 422
+    r = client.post("/api/integrate/propose", json={"description": "new checkout experience"})
+    assert r.status_code == 200 and r.json()["source"] == "deterministic"
+    assert r.json()["repo_scanned"] is False

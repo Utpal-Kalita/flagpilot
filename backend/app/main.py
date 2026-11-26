@@ -414,3 +414,29 @@ class AssessIn(BaseModel):
 @app.post("/api/ai/assess")
 async def ai_assess(body: AssessIn, user=Depends(auth.require_user)):
     return await ai.assess(body.model_dump())
+
+
+class IntegrateIn(BaseModel):
+    description: str
+
+
+@app.post("/api/integrate/propose")
+async def integrate_propose(body: IntegrateIn, user=Depends(auth.require_user)):
+    """Describe a feature -> structured flag/integration proposal. Creates nothing;
+    the user reviews it and creates the flag through POST /api/flags."""
+    desc = body.description.strip()
+    if not 5 <= len(desc) <= 500:
+        raise HTTPException(422, "describe the feature in 5-500 characters")
+    analysis, scanned = None, False
+    rec = store.gh_get(user["sub"])
+    if rec and rec["repo"] and gh.available():
+        try:
+            analysis = await gh.analyse_repo(gh.decrypt(rec["token_enc"]), rec["repo"], rec["branch"] or "main",
+                                             [f["name"] for f in store.list_flag_records(user["sub"])])
+            scanned = True
+        except Exception:
+            analysis = None
+    out = await ai.propose_integration(desc, analysis)
+    out["repo_scanned"] = scanned
+    out["note"] = "Proposal only. Nothing was created or changed in your repository."
+    return out
