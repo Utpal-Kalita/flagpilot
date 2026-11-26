@@ -1,5 +1,6 @@
 "use client";
 
+import GithubPanel from "./GithubPanel";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { api } from "../../lib/api";
@@ -98,10 +99,12 @@ export default function Dashboard() {
           <div className="app-head">
             <div>
               <h1>Console</h1>
-              <p>AI proposes. Flagsmith controls. Monitoring verifies. You approve.</p>
+              <p>Detection rules propose. Flagsmith controls. Monitoring verifies. You approve.</p>
             </div>
           </div>
           {error && <p className="err">Backend error: {error}</p>}
+
+          <GithubPanel />
 
           <section>
             <div className="fpanel">

@@ -21,6 +21,13 @@ async function req(path: string, init?: RequestInit) {
 }
 
 export const api = {
+  ghStatus: () => req("/api/github/status"),
+  ghConnect: (token: string) => req("/api/github/connect", { method: "POST", body: JSON.stringify({ token }) }),
+  ghDisconnect: () => req("/api/github/connect", { method: "DELETE" }),
+  ghRepos: () => req("/api/github/repos"),
+  ghSelect: (repo: string, branch: string) => req("/api/github/select", { method: "POST", body: JSON.stringify({ repo, branch }) }),
+  ghAnalyse: () => req("/api/github/analyse", { method: "POST" }),
+  aiStatus: () => req("/api/ai/status"),
   flags: () => req("/api/flags"),
   createFlag: (body: { name: string; description?: string }) =>
     req("/api/flags", { method: "POST", body: JSON.stringify(body) }),
