@@ -307,6 +307,28 @@ def get_plan(pid):
     return d
 
 
+def mark_plans_rolled_back(flag, environment, owner):
+    """Set every not-finished plan for this flag+environment to rolled_back.
+    Returns the ids affected so the audit entry can name them."""
+    c = _conn()
+    if USE_PG:
+        cur = c.execute(
+            "UPDATE rollout_plans SET status='rolled_back' WHERE flag=? AND environment=? "
+            "AND owner=? AND status IN ('pending_approval','active') RETURNING id",
+            (flag, environment, owner))
+        ids = [r["id"] for r in cur.fetchall()]
+    else:
+        ids = [r["id"] for r in c.execute(
+            "SELECT id FROM rollout_plans WHERE flag=? AND environment=? AND owner=? "
+            "AND status IN ('pending_approval','active')", (flag, environment, owner)).fetchall()]
+        c.execute("UPDATE rollout_plans SET status='rolled_back' WHERE flag=? AND environment=? "
+                  "AND owner=? AND status IN ('pending_approval','active')",
+                  (flag, environment, owner))
+    c.commit()
+    c.close()
+    return ids
+
+
 def update_plan(pid, **fields):
     c = _conn()
     sets = ",".join(f"{k}=?" for k in fields)

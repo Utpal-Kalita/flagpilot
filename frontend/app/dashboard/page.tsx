@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { api } from "../../lib/api";
 
 type Flag = { id: number; name: string; description?: string };
@@ -14,13 +15,25 @@ type Incident = {
 };
 type AuditRow = { id: number; ts: number; actor: string; action: string; detail: string };
 
+function rel(ts: number) {
+  const s = Math.max(0, Math.round(Date.now() / 1000 - ts));
+  if (s < 60) return `${s}s ago`;
+  const m = Math.round(s / 60);
+  if (m < 60) return `${m}m ago`;
+  const h = Math.round(m / 60);
+  if (h < 24) return `${h}h ago`;
+  return `${Math.round(h / 24)}d ago`;
+}
+const ist = (ts: number) =>
+  new Date(ts * 1000).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }) + " IST";
+
 export default function Dashboard() {
   const [flags, setFlags] = useState<Flag[]>([]);
   const [plans, setPlans] = useState<Plan[]>([]);
   const [incidents, setIncidents] = useState<Incident[]>([]);
   const [audit, setAudit] = useState<AuditRow[]>([]);
   const [busy, setBusy] = useState<string>("");
-  const [alloc, setAlloc] = useState<Record<number, string>>({});
+  const [alloc, setAlloc] = useState<Record<number, { text: string; warn: boolean }>>({});
   const [error, setError] = useState<string>("");
 
   const refresh = useCallback(async () => {
@@ -49,95 +62,170 @@ export default function Dashboard() {
   }
 
   return (
-    <main style={{ maxWidth: 1080, margin: "0 auto", padding: "32px 20px", fontFamily: "system-ui" }}>
-      <h1>FlagPilot console</h1>
-      <p style={{ color: "#666" }}>
-        AI proposes. Flagsmith controls. Monitoring verifies. You approve.
-      </p>
-      {error && <p style={{ color: "#b00" }}>Backend error: {error}</p>}
-
-      <section>
-        <h2>Flags</h2>
-        {flags.map((f) => (
-          <div key={f.id} style={{ padding: "8px 0", borderBottom: "1px solid #eee" }}>
-            <code>{f.name}</code> <span style={{ color: "#888" }}>{f.description}</span>
-            <button
-              disabled={!!busy}
-              style={{ marginLeft: 12 }}
-              onClick={() => act(`plan-${f.id}`, () =>
-                api.prepareRollout({ flag: f.name, feature_id: f.id, environment: "development", stages: [10, 25, 50, 100] }))}
-            >
-              Prepare staged rollout
-            </button>
+    <>
+      <header className="nav">
+        <div className="wrap nav__bar">
+          <Link className="nav__logo" href="/">
+            <span className="mark mark--initial" aria-hidden="true">F</span>
+            FlagPilot
+          </Link>
+          <nav className="nav__links" aria-label="Main">
+            <div className="nav__item"><Link className="nav__link" href="/">Home</Link></div>
+          </nav>
+          <div className="nav__actions">
+            <Link className="btn btn--secondary btn--sm" href="/login">Sign out</Link>
           </div>
-        ))}
-      </section>
+        </div>
+      </header>
 
-      <section style={{ marginTop: 32 }}>
-        <h2>Rollout plans</h2>
-        {plans.length === 0 && <p style={{ color: "#888" }}>No plans yet.</p>}
-        {plans.map((p) => (
-          <div key={p.id} style={{ padding: "10px 0", borderBottom: "1px solid #eee" }}>
-            <b>{p.flag}</b> ({p.environment}) — stages [{p.stages.join("%, ")}%],
-            at stage {p.current_stage}/{p.stages.length} — <i>{p.status}</i>
-            {p.current_stage > 0 && (
-              <span> — live allocation target {p.stages[p.current_stage - 1]}%</span>
-            )}
-            {" "}
-            {p.current_stage < p.stages.length && (
-              <button disabled={!!busy} onClick={() => act(`approve-${p.id}`, () => api.approveStage(p.id))}>
-                Approve next stage ({p.stages[p.current_stage]}%)
-              </button>
-            )}
-            {p.current_stage > 0 && (
-              <button
-                disabled={!!busy}
-                style={{ marginLeft: 8 }}
-                onClick={() => act(`alloc-${p.id}`, async () => {
-                  const r = await api.allocationCheck(p.id);
-                  setAlloc((a) => ({ ...a, [p.id]: `${r.observed_pct}% of ${r.n} synthetic identities ON (target ${r.target_pct}%)` }));
-                })}
-              >
-                Verify allocation
-              </button>
-            )}
-            {alloc[p.id] && <div style={{ color: "#060" }}>{alloc[p.id]}</div>}
+      <main className="app-main">
+        <div className="wrap">
+          <div className="app-head">
+            <div>
+              <h1>Console</h1>
+              <p>AI proposes. Flagsmith controls. Monitoring verifies. You approve.</p>
+            </div>
           </div>
-        ))}
-      </section>
+          {error && <p className="err">Backend error: {error}</p>}
 
-      <section style={{ marginTop: 32 }}>
-        <h2>Incidents</h2>
-        {incidents.length === 0 && <p style={{ color: "#888" }}>No incidents.</p>}
-        {incidents.map((i) => (
-          <div key={i.id} style={{ padding: "10px 0", borderBottom: "1px solid #eee" }}>
-            <b>{i.metric}</b> on <code>{i.flag}</code>: observed {(i.observed * 100).toFixed(1)}%
-            vs baseline {(i.baseline * 100).toFixed(1)}% — <i>{i.status}</i>
-            {i.resolution && <span style={{ color: "#888" }}> ({i.resolution})</span>}
-            {i.status === "awaiting_approval" && (
-              <>
-                <button disabled={!!busy} style={{ marginLeft: 8 }}
-                  onClick={() => act(`rb-${i.id}`, () => api.approveRollback(i.id))}>
-                  Approve rollback
-                </button>
-                <button disabled={!!busy} style={{ marginLeft: 8 }}
-                  onClick={() => act(`rj-${i.id}`, () => api.rejectRollback(i.id))}>
-                  Reject
-                </button>
-              </>
-            )}
-          </div>
-        ))}
-      </section>
+          <section>
+            <div className="fpanel">
+              <h2>Flags</h2>
+              {flags.map((f) => (
+                <div key={f.id} className="prow">
+                  <code>{f.name}</code>
+                  <span className="muted grow">{f.description}</span>
+                  <button
+                    className="btn btn--secondary btn--sm"
+                    disabled={!!busy}
+                    onClick={() => act(`plan-${f.id}`, () =>
+                      api.prepareRollout({ flag: f.name, feature_id: f.id, environment: "development", stages: [10, 25, 50, 100] }))}
+                  >
+                    Prepare staged rollout
+                  </button>
+                </div>
+              ))}
+            </div>
+          </section>
 
-      <section style={{ marginTop: 32 }}>
-        <h2>Audit log</h2>
-        {audit.slice(0, 20).map((a) => (
-          <div key={a.id} style={{ fontSize: 13, color: "#555", padding: "3px 0" }}>
-            {new Date(a.ts * 1000).toLocaleTimeString()} — <b>{a.actor}</b> {a.action} {a.detail}
-          </div>
-        ))}
-      </section>
-    </main>
+          <section>
+            <div className="fpanel">
+              <h2>Rollout plans</h2>
+              {plans.length === 0 && <p className="muted">No plans yet.</p>}
+              {plans.map((p) => {
+                const planned = p.current_stage > 0 ? p.stages[p.current_stage - 1] : null;
+                const rolledBack = p.status === "rolled_back";
+                const complete = p.status === "complete";
+                return (
+                  <div key={p.id} className="prow">
+                    <div className="grow">
+                      <b>{p.flag}</b> <span className="muted">({p.environment})</span>
+                      <div className="muted" style={{ marginTop: 4 }}>
+                        stages [{p.stages.join("%, ")}%] · at stage {p.current_stage}/{p.stages.length}
+                      </div>
+                      {rolledBack && (
+                        <div className="muted" style={{ marginTop: 2 }}>
+                          Effective 0% — disabled for all identities
+                          {planned !== null && <> (plan target was {planned}%)</>}
+                        </div>
+                      )}
+                      {!rolledBack && !complete && planned !== null && (
+                        <div className="muted" style={{ marginTop: 2 }}>
+                          Live target {planned}%
+                        </div>
+                      )}
+                      {complete && (
+                        <div className="muted" style={{ marginTop: 2 }}>
+                          Live at {p.stages[p.stages.length - 1]}% — rollout complete
+                        </div>
+                      )}
+                      {alloc[p.id] && (
+                        <div className={`msg ${alloc[p.id].warn ? "msg--warn" : "msg--ok"}`}>
+                          {alloc[p.id].text}
+                        </div>
+                      )}
+                    </div>
+                    {rolledBack && <span className="st st--warn">rolled back</span>}
+                    {complete && <span className="st st--done">complete</span>}
+                    {!rolledBack && !complete && p.current_stage === 0 && <span className="st">prepared</span>}
+                    {!rolledBack && !complete && p.current_stage > 0 && <span className="st st--live">live · {planned}%</span>}
+                    {!rolledBack && !complete && p.current_stage < p.stages.length && (
+                      <button className="btn btn--secondary btn--sm" disabled={!!busy}
+                        onClick={() => act(`approve-${p.id}`, () => api.approveStage(p.id))}>
+                        Approve next stage ({p.stages[p.current_stage]}%)
+                      </button>
+                    )}
+                    {p.current_stage > 0 && (
+                      <button className="btn btn--secondary btn--sm" disabled={!!busy}
+                        onClick={() => act(`alloc-${p.id}`, async () => {
+                          const r = await api.allocationCheck(p.id);
+                          const drift = Math.abs(r.observed_pct - r.target_pct);
+                          // After a rollback the plan target no longer applies: effective
+                          // state is 0%, and 0% observed is consistent, not a miss.
+                          const warn = rolledBack ? r.observed_pct !== 0 : drift > 3;
+                          setAlloc((a) => ({
+                            ...a,
+                            [p.id]: {
+                              text: `${r.observed_pct}% of ${r.n} synthetic identities ON` +
+                                (rolledBack ? " (effective 0% after rollback)" : ` (target ${r.target_pct}%)`),
+                              warn,
+                            },
+                          }));
+                        })}>
+                        Verify allocation
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+
+          <section>
+            <div className="fpanel">
+              <h2>Incidents</h2>
+              {incidents.length === 0 && <p className="muted">No incidents.</p>}
+              {incidents.map((i) => (
+                <div key={i.id} className="prow">
+                  <div className="grow">
+                    <b>{i.metric}</b> on <code>{i.flag}</code>: observed {(i.observed * 100).toFixed(1)}%
+                    vs baseline {(i.baseline * 100).toFixed(1)}%
+                    {i.resolution && <div className="muted" style={{ marginTop: 2 }}>{i.resolution}</div>}
+                  </div>
+                  {i.status === "awaiting_approval" && <span className="st st--bad">awaiting approval</span>}
+                  {i.status === "rolled_back" && <span className="st st--warn">rolled back</span>}
+                  {i.status === "rejected" && <span className="st st--done">rejected</span>}
+                  {i.status === "awaiting_approval" && (
+                    <>
+                      <button className="btn btn--primary btn--sm" disabled={!!busy}
+                        onClick={() => act(`rb-${i.id}`, () => api.approveRollback(i.id))}>
+                        Approve rollback
+                      </button>
+                      <button className="btn btn--secondary btn--sm" disabled={!!busy}
+                        onClick={() => act(`rj-${i.id}`, () => api.rejectRollback(i.id))}>
+                        Reject
+                      </button>
+                    </>
+                  )}
+                </div>
+              ))}
+            </div>
+          </section>
+
+          <section>
+            <div className="fpanel">
+              <h2>Audit log</h2>
+              <p className="hint">Times relative, hover for IST.</p>
+              {audit.slice(0, 20).map((a) => (
+                <div key={a.id} className="audit-row">
+                  <time title={ist(a.ts)}>{rel(a.ts)}</time>
+                  <span><b>{a.actor}</b> {a.action} {a.detail}</span>
+                </div>
+              ))}
+            </div>
+          </section>
+        </div>
+      </main>
+    </>
   );
 }

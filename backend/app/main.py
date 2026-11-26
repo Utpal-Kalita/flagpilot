@@ -228,8 +228,10 @@ async def approve_rollback(iid: int, user=Depends(auth.require_user)):
         raise HTTPException(404, f"flag {inc['flag']} not found in Flagsmith")
     result = await flagsmith_client.disable_feature_everywhere(inc["environment"], feat["id"])
     store.resolve_incident(iid, "rolled_back", f"flag disabled for all identities in {inc['environment']} after human approval")
+    plan_ids = store.mark_plans_rolled_back(inc["flag"], inc["environment"], user["sub"])
     store.log_audit("human", "rollback_approved_executed",
                     {"incident": iid, "flag": inc["flag"], "env": inc["environment"],
+                     "plans_rolled_back": plan_ids,
                      "disabled_states": result.get("disabled_states")}, owner=user["sub"])
     return {"incident": store.get_incident(iid),
             "flagsmith": {"feature_id": feat["id"], "enabled": result.get("enabled"),

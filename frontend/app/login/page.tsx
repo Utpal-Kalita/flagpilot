@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { supabase } from "../../lib/supabase";
 import { useRouter } from "next/navigation";
 
@@ -27,23 +28,36 @@ export default function Login() {
   }
 
   return (
-    <main style={{ maxWidth: 380, margin: "80px auto", fontFamily: "system-ui" }}>
-      <h1>{mode === "signin" ? "Sign in" : "Create account"}</h1>
-      <form onSubmit={submit} style={{ display: "grid", gap: 10 }}>
-        <input type="email" placeholder="Email" value={email} required
-          onChange={(e) => setEmail(e.target.value)} style={{ padding: 8 }} />
-        <input type="password" placeholder="Password" value={password} required
-          onChange={(e) => setPassword(e.target.value)} style={{ padding: 8 }} />
-        <button type="submit" style={{ padding: 10 }}>
-          {mode === "signin" ? "Sign in" : "Sign up"}
-        </button>
-      </form>
-      {msg && <p>{msg}</p>}
-      <p style={{ marginTop: 16 }}>
-        <a href="#" onClick={(e) => { e.preventDefault(); setMode(mode === "signin" ? "signup" : "signin"); }}>
-          {mode === "signin" ? "Need an account? Sign up" : "Have an account? Sign in"}
-        </a>
-      </p>
+    <main className="login-wrap">
+      <div className="fpanel login-card">
+        <Link className="nav__logo" href="/">
+          <span className="mark mark--initial" aria-hidden="true">F</span>
+          FlagPilot
+        </Link>
+        <h1>{mode === "signin" ? "Sign in" : "Create your account"}</h1>
+        <form onSubmit={submit} style={{ display: "grid", gap: 14 }}>
+          <label>
+            Email
+            <input type="email" autoComplete="email" value={email} required
+              onChange={(e) => setEmail(e.target.value)} />
+          </label>
+          <label>
+            Password
+            <input type="password" autoComplete={mode === "signin" ? "current-password" : "new-password"}
+              value={password} required onChange={(e) => setPassword(e.target.value)} />
+          </label>
+          <button type="submit" className="btn btn--primary">
+            {mode === "signin" ? "Sign in" : "Sign up"}
+          </button>
+        </form>
+        {msg && <p className="err">{msg}</p>}
+        <p style={{ margin: 0, fontSize: 14 }}>
+          <a className="link" href="#" style={{ textDecoration: "none" }}
+            onClick={(e) => { e.preventDefault(); setMode(mode === "signin" ? "signup" : "signin"); }}>
+            {mode === "signin" ? "Need an account? Sign up" : "Have an account? Sign in"}
+          </a>
+        </p>
+      </div>
     </main>
   );
 }
