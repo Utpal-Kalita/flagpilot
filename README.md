@@ -20,7 +20,7 @@ Built for Toggle Wars (WeMakeDevs × Flagsmith hackathon), Track 2.
 ## Honesty boundaries
 
 - GitHub: the user pastes a personal access token (no OAuth app). It is stored encrypted and never returned or logged. The repository scan is regex based and labelled "not AI". Pull-request creation is not built.
-- AI: no runtime provider is configured by default. "Describe a feature" proposals come from rule-based logic, are schema-validated, labelled `deterministic`, default to flag OFF and create nothing until approved. If a provider is configured, its output must pass the same schema or the deterministic fallback is used and marked.
+- AI: no runtime provider is configured by default. When configured (free-tier Gemini via its OpenAI-compatible endpoint, model `gemini-3.5-flash-lite`), only the feature description typed by the user is sent: no repo paths, code or credentials, and incident assessment never calls the provider. The UI shows Google's free-tier data-use warning. "Describe a feature" proposals come from rule-based logic, are schema-validated, labelled `deterministic`, default to flag OFF and create nothing until approved. If a provider is configured, its output must pass the same schema or the deterministic fallback is used and marked.
 - Telemetry: unauthenticated writes land in an isolated "public" scope with size limits and rate limits (429/413). This is abuse limiting, not a claim of full security.
 - Flags are only created upstream with a provenance marker; a same-name flag FlagPilot did not write is refused (409), never adopted.
 

@@ -96,7 +96,7 @@ def test_ai_validation_rejects_malformed():
 def test_ai_without_provider_is_labelled_deterministic(monkeypatch):
     monkeypatch.delenv("FLAGPILOT_AI_PROVIDER_URL", raising=False)
     r = asyncio.run(ai.assess({"error_rate": 0.2, "threshold": 0.05}))
-    assert r["source"] == "deterministic" and "no AI provider" in r["fallback_reason"]
+    assert r["source"] == "deterministic" and "rule-based" in r["fallback_reason"]
     assert r["decision"] == "rollback"
 
 
@@ -237,3 +237,19 @@ def test_patched_python_parses_and_executes_with_a_stub_client():
     ns = {}
     exec(new, ns)
     assert ns["ENABLE_NEW_UI"] is True
+
+
+def test_provider_payload_is_description_only_and_assess_never_calls_provider(monkeypatch):
+    monkeypatch.setenv("FLAGPILOT_AI_PROVIDER_URL", "https://example.invalid/v1")
+    monkeypatch.setenv("FLAGPILOT_AI_API_KEY", "k")
+    seen = {}
+
+    async def spy(payload):
+        seen.update(payload)
+        return '{"flag_name":"new_checkout","default_enabled":false,"integration_points":[],"steps":["a"]}'
+
+    analysis = {"file_paths": ["secret/internal/path.py"], "flag_usages": []}
+    r = asyncio.run(ai.propose_integration("new checkout", analysis, call=spy))
+    assert r["source"] == "ai" and seen == {"description": "new checkout"}
+    r2 = asyncio.run(ai.assess({"error_rate": 0.2, "threshold": 0.05}))
+    assert r2["source"] == "deterministic"

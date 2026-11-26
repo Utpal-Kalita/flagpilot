@@ -69,9 +69,10 @@ async def _call_provider(summary):
 
 async def assess(summary, call=None):
     """Returns {decision,risk,rationale,source,fallback_reason?}. Never raises."""
-    if call is None and not configured():
+    if call is None:
+        # Not approved for the runtime provider: only feature descriptions may be sent.
         return {**deterministic(summary), "source": "deterministic",
-                "fallback_reason": "no AI provider connected"}
+                "fallback_reason": "incident assessment is rule-based; AI is limited to feature proposals"}
     try:
         res = parse(await (call or _call_provider)(summary))
         return {**res, "source": "ai"}
@@ -152,8 +153,8 @@ async def propose_integration(description, analysis, call=None):
         return {**deterministic_proposal(description, analysis), "source": "deterministic",
                 "fallback_reason": "no AI provider connected"}
     try:
-        raw = await (call or _call_provider_proposal)({"description": description,
-                                                       "file_paths": (analysis or {}).get("file_paths", [])[:200]})
+        # Approved scope: the typed feature description ONLY. No repo paths, code or credentials.
+        raw = await (call or _call_provider_proposal)({"description": description})
         try:
             res = validate_proposal(json.loads(raw))
         except ValueError as e:

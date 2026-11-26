@@ -491,7 +491,9 @@ async def github_patch_pr(body: PatchIn, user=Depends(auth.require_user)):
 @app.get("/api/ai/status")
 async def ai_status(user=Depends(auth.require_user)):
     return {"provider_connected": ai.configured(),
-            "mode": "ai" if ai.configured() else "deterministic only (no AI provider connected)"}
+            "mode": "ai" if ai.configured() else "deterministic only (no AI provider connected)",
+            "sent_to_provider": "the feature description you type, nothing else (no repo paths, code or credentials)",
+            "provider_privacy": "Free-tier Gemini: Google may use inputs and outputs to improve its products and human reviewers may read them. Do not enter confidential information."}
 
 
 class AssessIn(BaseModel):

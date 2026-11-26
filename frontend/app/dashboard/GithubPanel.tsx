@@ -83,6 +83,7 @@ export default function GithubPanel() {
         </div>
         <div className="gh-block">
           <h3>Describe a feature</h3>
+          {ai?.provider_connected && <p className="gh-result__meta" role="note">{ai.provider_privacy} Sent: {ai.sent_to_provider}.</p>}
           <div className="gh-row">
             <input value={desc} aria-label="Feature description" onChange={(e) => setDesc(e.target.value)}
               placeholder="Integrate a new checkout experience. Keep the existing one as default."
