@@ -6,3 +6,5 @@ __pycache__/
 .env.local
 *.db
 .DS_Store
+demo-video-script.md
+prd-source-chat.md
