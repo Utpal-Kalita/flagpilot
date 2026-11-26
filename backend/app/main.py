@@ -3,6 +3,7 @@
 AI proposes. Flagsmith controls. Monitoring verifies. Humans approve.
 """
 import asyncio
+import json
 import os
 import re
 import random
@@ -12,7 +13,7 @@ from fastapi import Depends, FastAPI, HTTPException
 import httpx
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from . import ai, auth, detection, flagsmith_client, github_integration as gh, store
 
@@ -229,10 +230,29 @@ async def allocation_check(pid: int, n: int = 200, user=Depends(auth.require_use
 # ---- Telemetry + monitoring (Protect) ----
 
 class TelemetryEvent(BaseModel):
-    flag: str
-    environment: str = "production"
-    event: str
+    flag: str = Field(max_length=100)
+    environment: str = Field(default="production", max_length=30)
+    event: str = Field(max_length=60)
     meta: dict = {}
+
+
+# Telemetry abuse limits. Unauthenticated writers share one small budget (they only
+# ever land in the isolated 'public' scope); signed-in workspaces get their own.
+_RATE = {"public": (120, 60.0), "user": (1200, 60.0)}
+_hits: dict = {}
+_MAX_META_BYTES = 2048
+
+
+def _rate_ok(key, kind):
+    limit, window = _RATE[kind]
+    now = time.time()
+    q = [t for t in _hits.get(key, []) if now - t < window]
+    if len(q) >= limit:
+        _hits[key] = q
+        return False
+    q.append(now)
+    _hits[key] = q
+    return True
 
 
 @app.post("/api/telemetry")
@@ -240,6 +260,10 @@ def ingest(ev: TelemetryEvent, user=Depends(auth.optional_user)):
     """App telemetry. A valid bearer token scopes the events (and any incidents they
     trip) to that workspace; unauthenticated events land in the shared 'public' scope."""
     owner = user["sub"] if user else "public"
+    if len(json.dumps(ev.meta, default=str)) > _MAX_META_BYTES:
+        raise HTTPException(413, "telemetry meta too large")
+    if not _rate_ok(owner, "user" if user else "public"):
+        raise HTTPException(429, "telemetry rate limit exceeded")
     store.add_event(ev.flag, ev.environment, ev.event, ev.meta, owner=owner)
     breaches = detection.evaluate(ev.flag, ev.environment, owner=owner)
     return {"accepted": True, "breaches": [

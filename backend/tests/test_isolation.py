@@ -272,3 +272,15 @@ def test_listing_hides_internal_operation_marker():
     assert client.post("/api/flags", json={"name": "marker_hidden_flag", "description": "hello"}).status_code == 200
     listed = [f for f in client.get("/api/flags").json() if f["name"] == "marker_hidden_flag"]
     assert listed and "flagpilot-op" not in listed[0]["description"] and listed[0]["description"] == "hello"
+
+
+def test_telemetry_abuse_limits():
+    main.app.dependency_overrides.clear()
+    main._hits.clear()
+    ev = {"flag": "f", "environment": "development", "event": "e", "meta": {}}
+    assert client.post("/api/telemetry", json=ev).status_code == 200   # unauthenticated: public scope only
+    assert client.post("/api/telemetry", json={**ev, "meta": {"x": "y" * 5000}}).status_code == 413
+    assert client.post("/api/telemetry", json={**ev, "flag": "f" * 500}).status_code == 422
+    codes = [client.post("/api/telemetry", json=ev).status_code for _ in range(130)]
+    assert 429 in codes and codes[0] == 200
+    main._hits.clear()
