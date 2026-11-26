@@ -41,7 +41,7 @@ export default function GithubPanel() {
         <div className="gh-block">
           <h2>GitHub repository scan</h2>
           <p className="muted gh-intro">
-            Connects with your own fine-grained access token (read-only is enough). There is no
+            Connects with your own fine-grained access token. Read-only access is enough to scan; opening a pull request also needs Contents and Pull requests write access. There is no
             GitHub OAuth app yet. The scan is a deterministic pattern search, not AI.
             {ai && ` AI provider: ${ai.provider_connected ? "connected" : "not connected, rule-based only"}.`}
           </p>
