@@ -100,7 +100,7 @@ export default function GithubPanel() {
                 <span className="gh-chip">{prop.repo_scanned ? "repo scanned" : "no repo scanned"}</span>
               </div>
               <p className="gh-result__meta">
-                Source: {prop.source === "ai" ? "AI provider" : "rule-based (no AI provider connected)"} ·{" "}
+                Source: {prop.source === "ai" ? "AI provider" : `rule-based fallback (${prop.fallback_reason || "no AI provider connected"})`} ·{" "}
                 {prop.repo_scanned ? "repo scanned" : "no repo scanned"} · {prop.note}
               </p>
               <p className="gh-flag">Flag: <code>{prop.flag_name}</code> (disabled by default)</p>
