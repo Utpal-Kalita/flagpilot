@@ -253,3 +253,10 @@ def test_provider_payload_is_description_only_and_assess_never_calls_provider(mo
     assert r["source"] == "ai" and seen == {"description": "new checkout"}
     r2 = asyncio.run(ai.assess({"error_rate": 0.2, "threshold": 0.05}))
     assert r2["source"] == "deterministic"
+
+
+def test_ai_integration_points_dropped_when_no_repo_scanned():
+    async def inv(payload):
+        return '{"flag_name":"new_x","default_enabled":false,"integration_points":[{"path":"src/made/up.js","reason":"r"}],"steps":["a"]}'
+    r = asyncio.run(ai.propose_integration("new x", None, call=inv))
+    assert r["source"] == "ai" and r["integration_points"] == []

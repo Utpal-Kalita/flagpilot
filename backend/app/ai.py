@@ -159,6 +159,9 @@ async def propose_integration(description, analysis, call=None):
             res = validate_proposal(json.loads(raw))
         except ValueError as e:
             raise AIError(str(e))
+        # The model never sees repo paths (approved scope), so any paths it names are invented.
+        # Use only the rule-based, repo-derived integration points (empty when no repo was scanned).
+        res = {**res, "integration_points": deterministic_proposal(description, analysis)["integration_points"]}
         return {**res, "source": "ai"}
     except (AIError, httpx.HTTPError, KeyError, IndexError, TypeError, OSError) as e:
         return {**deterministic_proposal(description, analysis), "source": "deterministic",
