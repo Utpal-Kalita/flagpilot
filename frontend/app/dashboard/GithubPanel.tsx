@@ -14,6 +14,9 @@ export default function GithubPanel() {
   const [busy, setBusy] = useState(false);
   const [desc, setDesc] = useState("");
   const [prop, setProp] = useState<any>(null);
+  const [patch, setPatch] = useState<any>(null);
+  const [armed, setArmed] = useState(false);
+  const [pr, setPr] = useState<any>(null);
 
   const load = useCallback(async () => {
     try {
@@ -70,6 +73,8 @@ export default function GithubPanel() {
                   })}>Select</button>
                 <button className="btn btn--primary btn--sm" disabled={busy || !st.repo}
                   onClick={() => run("Scanning repository...", async () => setResult(await api.ghAnalyse()))}>Scan</button>
+                <button className="btn btn--secondary btn--sm" disabled={busy || !st.repo}
+                  onClick={() => run("Building diff preview...", async () => { setArmed(false); setPr(null); setPatch(await api.ghProposePatches()); })}>Preview code changes</button>
                 <button className="btn btn--secondary btn--sm" disabled={busy}
                   onClick={() => run("Disconnecting...", async () => { await api.ghDisconnect(); setResult(null); await load(); })}>Disconnect</button>
               </div>
@@ -119,6 +124,31 @@ export default function GithubPanel() {
             </div>
           )}
         </div>
+        {patch && (
+          <div className="gh-block gh-patch">
+            <h3>Proposed code changes</h3>
+            <p className="gh-result__meta">{patch.method}. Limited: only Python files that already create a Flagsmith client, and only hard-coded ENABLE_/FEATURE_/FF_/FLAG_ constants. This is not AI code generation and nothing runs your tests.</p>
+            {patch.patches.length === 0 && <p className="muted">No safely patchable constants found.</p>}
+            {patch.patches.map((p: any) => (
+              <pre key={p.path} className="gh-diff" aria-label={`Diff for ${p.path}`}>{p.diff}</pre>))}
+            {patch.skipped.length > 0 && (
+              <div>
+                <p className="gh-sub">Needs manual change</p>
+                <ul className="gh-list">{patch.skipped.map((s: any, i: number) => <li key={i}><code>{s.name}</code> in {s.path}: {s.reason}</li>)}</ul>
+              </div>)}
+            {patch.patches.length > 0 && !pr && (
+              <div className="gh-row">
+                {!armed
+                  ? <button className="btn btn--secondary btn--sm" disabled={busy} onClick={() => setArmed(true)}>Open pull request...</button>
+                  : <>
+                    <span className="muted">This creates a branch and a pull request in {st?.repo}. Continue?</span>
+                    <button className="btn btn--primary btn--sm" disabled={busy}
+                      onClick={() => run("Opening pull request...", async () => { setPr(await api.ghPatchPr()); setArmed(false); })}>Yes, open it</button>
+                    <button className="btn btn--secondary btn--sm" disabled={busy} onClick={() => setArmed(false)}>Cancel</button>
+                  </>}
+              </div>)}
+            {pr && <p className="gh-connected">Pull request opened: <a href={pr.pr_url} target="_blank" rel="noreferrer">{pr.pr_url}</a></p>}
+          </div>)}
         {msg && <p className={msg.kind === "fail" ? "err" : "muted"} role="status">{msg.text}</p>}
         {result && (
           <div className="gh-scan">

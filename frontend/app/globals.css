@@ -214,3 +214,6 @@ body .gh-scan p { margin: 0; font-size: 14px; color: var(--muted); }
   body .gh-row .btn { flex: 1 1 100%; }
   body .gh-result { padding: var(--s-4); }
 }
+
+.gh-patch { margin-top: 12px; }
+.gh-diff { background: #0b0f14; color: #d6e2f0; padding: 10px 12px; border-radius: 8px; overflow-x: auto; font-size: 12px; line-height: 1.5; white-space: pre; max-width: 100%; }
