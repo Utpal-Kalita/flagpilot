@@ -1,0 +1,122 @@
+"""DemoShop: sample e-commerce app whose checkout is controlled by Flagsmith.
+
+Every visitor gets a stable identity; the new checkout experience is evaluated
+per identity through the Flagsmith SDK, so FlagPilot's staged rollout decides
+who sees it. The app emits real telemetry (checkout/payment attempts and
+outcomes) to the FlagPilot backend, which is what the monitoring agent watches.
+
+Demo story: the new checkout has a bug (higher payment failure rate). Users
+bucketed OUT of the rollout see the legacy checkout and succeed; users bucketed
+IN hit the bug. FlagPilot detects the failure-rate breach and recommends a
+rollback.
+"""
+import os
+import random
+import uuid
+
+import httpx
+from flagsmith import Flagsmith
+from flask import Flask, g, render_template_string, request
+
+FLAG = os.environ.get("DEMO_FLAG", "new_checkout_experience")
+FLAGPILOT_API = os.environ.get("FLAGPILOT_API", "http://127.0.0.1:8000")
+ENV_KEY = os.environ.get("FLAGSMITH_ENV_KEY", "WyrW7djq2YKPNJFqUnPcfK")
+
+# Failure rate of the payment step, by which checkout the user was served.
+# The new checkout carries the seeded bug; legacy is healthy.
+FAIL_RATE_NEW = float(os.environ.get("FAIL_RATE_NEW", "0.15"))
+FAIL_RATE_LEGACY = float(os.environ.get("FAIL_RATE_LEGACY", "0.02"))
+
+flagsmith = Flagsmith(environment_key=ENV_KEY)
+app = Flask(__name__)
+
+PAGE = """<!doctype html>
+<title>DemoShop</title>
+<body style="font-family:system-ui;max-width:640px;margin:40px auto">
+<h1>DemoShop</h1>
+<p>Visitor identity: <code>{{uid}}</code></p>
+{% if checkout %}
+  <h2>{{ 'New checkout experience' if new_checkout else 'Legacy checkout' }}</h2>
+  <p>Flag <code>{{flag}}</code> evaluated <b>{{ 'ON' if new_checkout else 'OFF' }}</b> for this identity.</p>
+  <form method="post" action="/pay"><button type="submit">Pay now</button></form>
+{% elif result is not none %}
+  <h2>{{ 'Payment failed' if result == 'failed' else 'Order confirmed' }}</h2>
+  <p>{{ 'The seeded bug in the new checkout declined this payment.' if result == 'failed' else 'Thanks for your order.' }}</p>
+  <a href="/checkout">Back to checkout</a>
+{% else %}
+  <p>A tiny store used to demonstrate FlagPilot release guarding.</p>
+  <p><a href="/checkout">Go to checkout</a></p>
+{% endif %}
+</body>"""
+
+
+def current_uid():
+    uid = request.cookies.get("demoshop_uid") or request.args.get("uid")
+    if not uid:
+        uid = f"shopper-{uuid.uuid4().hex[:8]}"
+    g.uid = uid
+    return uid
+
+
+def flag_on(uid):
+    flags = flagsmith.get_identity_flags(identifier=uid)
+    return flags.is_feature_enabled(FLAG)
+
+
+# A demo workspace token (Supabase session) scopes this shop's telemetry to the
+# demo user's FlagPilot workspace; without it events land in the public scope.
+FLAGPILOT_TOKEN = os.environ.get("FLAGPILOT_TOKEN", "")
+_HEADERS = {"Authorization": f"Bearer {FLAGPILOT_TOKEN}"} if FLAGPILOT_TOKEN else {}
+
+
+def telemetry(event, uid, new_checkout, extra=None):
+    meta = {"uid": uid, "new_checkout": new_checkout, "source": "demoshop"}
+    if extra:
+        meta.update(extra)
+    try:
+        httpx.post(
+            f"{FLAGPILOT_API}/api/telemetry",
+            json={"flag": FLAG, "environment": os.environ.get("DEMO_ENV", "development"),
+                  "event": event, "meta": meta},
+            headers=_HEADERS,
+            timeout=5,
+        )
+    except Exception:
+        pass  # telemetry must never break the store
+
+
+@app.route("/")
+def index():
+    current_uid()
+    resp = app.make_response(render_template_string(PAGE, flag=FLAG))
+    resp.set_cookie("demoshop_uid", g.uid)
+    return resp
+
+
+@app.route("/checkout")
+def checkout():
+    uid = current_uid()
+    on = flag_on(uid)
+    telemetry("checkout_attempt", uid, on)
+    resp = app.make_response(render_template_string(PAGE, flag=FLAG, checkout=True, new_checkout=on))
+    resp.set_cookie("demoshop_uid", uid)
+    return resp
+
+
+@app.route("/pay", methods=["POST"])
+def pay():
+    uid = current_uid()
+    on = flag_on(uid)
+    telemetry("payment_attempt", uid, on)
+    fail_rate = FAIL_RATE_NEW if on else FAIL_RATE_LEGACY
+    failed = random.random() < fail_rate
+    telemetry("payment_failed" if failed else "payment_succeeded", uid, on,
+              {"fail_rate_used": fail_rate})
+    resp = app.make_response(render_template_string(
+        PAGE, flag=FLAG, result="failed" if failed else "succeeded"))
+    resp.set_cookie("demoshop_uid", uid)
+    return resp
+
+
+if __name__ == "__main__":
+    app.run(host="0.0.0.0", port=int(os.environ.get("PORT", "5000")))

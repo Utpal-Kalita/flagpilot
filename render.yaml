@@ -1,0 +1,29 @@
+services:
+  - type: web
+    name: flagpilot
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    envVars:
+      - key: FLAGSMITH_MGMT_TOKEN
+        sync: false
+      - key: FLAGSMITH_PROJECT_ID
+        value: "56562"
+      - key: FLAGSMITH_DEV_ENV_KEY
+        value: WyrW7djq2YKPNJFqUnPcfK
+      - key: FLAGSMITH_PROD_ENV_KEY
+        value: RVwPV9ctiiSEbPhukaSYJY
+      - key: FLAGSMITH_DEV_ENV_ID
+        value: "120998"
+      - key: FLAGSMITH_PROD_ENV_ID
+        value: "120999"
+      - key: SUPABASE_DB_HOST
+        value: aws-0-ap-south-1.pooler.supabase.com
+      - key: SUPABASE_DB_USER
+        value: postgres.zkboewmrkjqiqcqeqrzr
+      - key: SUPABASE_DB_PASSWORD
+        sync: false
+      - key: PYTHON_VERSION
+        value: 3.11.9

@@ -1,0 +1,39 @@
+// FlagPilot API client. All dashboard data flows through the backend,
+// which is the only component holding Flagsmith management credentials.
+import { getToken } from "./supabase";
+
+const API = process.env.NEXT_PUBLIC_FLAGPILOT_API || "http://127.0.0.1:8000";
+
+async function req(path: string, init?: RequestInit) {
+  const token = await getToken();
+  if (!token) throw new Error("not signed in");
+  const r = await fetch(`${API}${path}`, {
+    ...init,
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+      ...(init?.headers || {}),
+    },
+    cache: "no-store",
+  });
+  if (!r.ok) throw new Error(`${init?.method || "GET"} ${path}: ${r.status}`);
+  return r.json();
+}
+
+export const api = {
+  flags: () => req("/api/flags"),
+  plans: () => req("/api/rollouts"),
+  prepareRollout: (body: { flag: string; feature_id: number; environment: string; stages: number[] }) =>
+    req("/api/rollouts", { method: "POST", body: JSON.stringify(body) }),
+  approveStage: (pid: number) => req(`/api/rollouts/${pid}/approve`, { method: "POST" }),
+  allocationCheck: (pid: number, n = 200) =>
+    req(`/api/rollouts/${pid}/allocation-check?n=${n}`, { method: "POST" }),
+  incidents: () => req("/api/incidents"),
+  approveRollback: (iid: number) => req(`/api/incidents/${iid}/approve-rollback`, { method: "POST" }),
+  rejectRollback: (iid: number) => req(`/api/incidents/${iid}/reject`, { method: "POST" }),
+  metrics: (flag: string, environment = "development") =>
+    req(`/api/metrics?flag=${encodeURIComponent(flag)}&environment=${environment}`),
+  audit: () => req("/api/audit"),
+};
+
+export { API };

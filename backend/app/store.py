@@ -1,0 +1,303 @@
+"""Persistence. SQLite locally; Supabase Postgres when configured.
+
+Postgres is selected when DATABASE_URL is set, or assembled from components:
+SUPABASE_DB_HOST, SUPABASE_DB_USER, SUPABASE_DB_NAME, SUPABASE_DB_PASSWORD.
+This keeps the database password a deploy-time secret that never enters the repo.
+Tables auto-create on startup (CREATE TABLE IF NOT EXISTS), so no migration
+step is needed against a fresh Supabase project.
+"""
+import os
+import sqlite3
+import time
+import json
+
+DB_PATH = os.environ.get("FLAGPILOT_DB", "/tmp/flagpilot.db")
+
+
+def _database_url():
+    url = os.environ.get("DATABASE_URL")
+    if url:
+        return url
+    host = os.environ.get("SUPABASE_DB_HOST")
+    pw = os.environ.get("SUPABASE_DB_PASSWORD")
+    if host and pw:
+        user = os.environ.get("SUPABASE_DB_USER", "postgres")
+        name = os.environ.get("SUPABASE_DB_NAME", "postgres")
+        return f"postgresql://{user}:{pw}@{host}:5432/{name}"
+    return None
+
+
+DATABASE_URL = _database_url()
+USE_PG = DATABASE_URL is not None
+
+if USE_PG:
+    import psycopg
+    from psycopg.rows import dict_row
+
+_DDL_SQLITE = """
+CREATE TABLE IF NOT EXISTS telemetry_events(
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts REAL NOT NULL, flag TEXT NOT NULL, environment TEXT NOT NULL,
+    event TEXT NOT NULL, meta TEXT, owner TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS incidents(
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts REAL NOT NULL, flag TEXT NOT NULL, environment TEXT NOT NULL,
+    metric TEXT NOT NULL, baseline REAL NOT NULL, observed REAL NOT NULL,
+    status TEXT NOT NULL DEFAULT 'awaiting_approval', resolution TEXT, owner TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS rollout_plans(
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts REAL NOT NULL, flag TEXT NOT NULL, feature_id INTEGER,
+    environment TEXT NOT NULL, stages TEXT NOT NULL,
+    current_stage INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'pending_approval', owner TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS audit_log(
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts REAL NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL, detail TEXT, owner TEXT NOT NULL DEFAULT ''
+);
+"""
+
+_DDL_PG = _DDL_SQLITE.replace("INTEGER PRIMARY KEY AUTOINCREMENT", "SERIAL PRIMARY KEY")
+
+
+class _Cursor:
+    """Uniform dict-row cursor over sqlite3/psycopg."""
+
+    def __init__(self, cur):
+        self._cur = cur
+
+    def execute(self, sql, params=()):
+        if USE_PG:
+            sql = sql.replace("?", "%s")
+        self._cur.execute(sql, params)
+        return self
+
+    def fetchone(self):
+        return self._cur.fetchone()
+
+    def fetchall(self):
+        return self._cur.fetchall()
+
+    def __iter__(self):
+        return iter(self._cur)
+
+    @property
+    def lastrowid(self):
+        return self._cur.lastrowid
+
+
+class _Conn:
+    def __init__(self):
+        if USE_PG:
+            self._c = psycopg.connect(DATABASE_URL, row_factory=dict_row, autocommit=False)
+        else:
+            self._c = sqlite3.connect(DB_PATH)
+            self._c.row_factory = sqlite3.Row
+
+    def execute(self, sql, params=()):
+        return _Cursor(self._c.cursor()).execute(sql, params)
+
+    def executescript(self, script):
+        for stmt in script.split(";"):
+            stmt = stmt.strip()
+            if stmt:
+                self.execute(stmt)
+
+    def commit(self):
+        self._c.commit()
+
+    def close(self):
+        self._c.close()
+
+
+def _conn():
+    return _Conn()
+
+
+_OWNER_TABLES = ("telemetry_events", "incidents", "rollout_plans", "audit_log")
+
+
+def init():
+    c = _conn()
+    c.executescript(_DDL_PG if USE_PG else _DDL_SQLITE)
+    # Migrate tables created before per-user ownership existed.
+    for table in _OWNER_TABLES:
+        if USE_PG:
+            c.execute(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS owner TEXT NOT NULL DEFAULT ''")
+        else:
+            cols = [r["name"] for r in c.execute(f"PRAGMA table_info({table})").fetchall()]
+            if "owner" not in cols:
+                c.execute(f"ALTER TABLE {table} ADD COLUMN owner TEXT NOT NULL DEFAULT ''")
+    c.commit()
+    c.close()
+
+
+def log_audit(actor, action, detail="", owner=""):
+    c = _conn()
+    c.execute("INSERT INTO audit_log(ts,actor,action,detail,owner) VALUES(?,?,?,?,?)",
+              (time.time(), actor, action, detail if isinstance(detail, str) else json.dumps(detail), owner))
+    c.commit()
+    c.close()
+
+
+def add_event(flag, environment, event, meta=None, owner=""):
+    add_events_bulk(flag, environment, [(event, meta or {})], owner=owner)
+
+
+def add_events_bulk(flag, environment, events, owner=""):
+    """Insert many telemetry events in one connection (remote Postgres latency)."""
+    if not events:
+        return
+    c = _conn()
+    cur = c._c.cursor()
+    now = time.time()
+    ph = "%s" if USE_PG else "?"
+    cur.executemany(
+        f"INSERT INTO telemetry_events(ts,flag,environment,event,meta,owner) VALUES({ph},{ph},{ph},{ph},{ph},{ph})",
+        [(now, flag, environment, ev, json.dumps(m), owner) for ev, m in events],
+    )
+    c.commit()
+    c.close()
+
+
+def recent_events(flag, environment, window_s=300, owner=""):
+    c = _conn()
+    rows = c.execute(
+        "SELECT event, COUNT(*) n FROM telemetry_events WHERE flag=? AND environment=? AND owner=? AND ts>? GROUP BY event",
+        (flag, environment, owner, time.time() - window_s),
+    ).fetchall()
+    c.close()
+    return {r["event"]: r["n"] for r in rows}
+
+
+def recent_events_exposed(flag, environment, window_s=300, owner=""):
+    """Counts for events from identities the flag was ON for (meta.new_checkout)."""
+    if USE_PG:
+        sql = (
+            "SELECT event, COUNT(*) n FROM telemetry_events WHERE flag=%s AND environment=%s AND owner=%s AND ts>%s"
+            " AND (meta::jsonb ->> 'new_checkout')::boolean GROUP BY event"
+        )
+        c = _conn()
+        rows = c.execute(sql, (flag, environment, owner, time.time() - window_s)).fetchall()
+    else:
+        c = _conn()
+        rows = c.execute(
+            "SELECT event, COUNT(*) n FROM telemetry_events WHERE flag=? AND environment=? AND owner=? AND ts>?"
+            " AND json_extract(meta, '$.new_checkout') IN (1, 'true') GROUP BY event",
+            (flag, environment, owner, time.time() - window_s),
+        ).fetchall()
+    c.close()
+    return {r["event"]: r["n"] for r in rows}
+
+
+def create_incident(flag, environment, metric, baseline, observed, owner=""):
+    c = _conn()
+    if USE_PG:
+        row = c.execute(
+            "INSERT INTO incidents(ts,flag,environment,metric,baseline,observed,owner) VALUES(%s,%s,%s,%s,%s,%s,%s) RETURNING id",
+            (time.time(), flag, environment, metric, baseline, observed, owner),
+        ).fetchone()
+        iid = row["id"]
+    else:
+        cur = c.execute(
+            "INSERT INTO incidents(ts,flag,environment,metric,baseline,observed,owner) VALUES(?,?,?,?,?,?,?)",
+            (time.time(), flag, environment, metric, baseline, observed, owner),
+        )
+        iid = cur.lastrowid
+    c.commit()
+    c.close()
+    return iid
+
+
+def open_incident_for(flag, environment, metric, owner=""):
+    c = _conn()
+    r = c.execute(
+        "SELECT id FROM incidents WHERE flag=? AND environment=? AND metric=? AND owner=? AND status='awaiting_approval'",
+        (flag, environment, metric, owner),
+    ).fetchone()
+    c.close()
+    return r["id"] if r else None
+
+
+def get_incident(iid):
+    c = _conn()
+    r = c.execute("SELECT * FROM incidents WHERE id=?", (iid,)).fetchone()
+    c.close()
+    return dict(r) if r else None
+
+
+def resolve_incident(iid, status, resolution):
+    c = _conn()
+    c.execute("UPDATE incidents SET status=?, resolution=? WHERE id=?", (status, resolution, iid))
+    c.commit()
+    c.close()
+
+
+def list_incidents(owner=""):
+    c = _conn()
+    rows = [dict(r) for r in c.execute(
+        "SELECT * FROM incidents WHERE owner=? ORDER BY id DESC LIMIT 50", (owner,))]
+    c.close()
+    return rows
+
+
+def save_plan(flag, feature_id, environment, stages, owner=""):
+    c = _conn()
+    if USE_PG:
+        row = c.execute(
+            "INSERT INTO rollout_plans(ts,flag,feature_id,environment,stages,owner) VALUES(%s,%s,%s,%s,%s,%s) RETURNING id",
+            (time.time(), flag, feature_id, environment, json.dumps(stages), owner),
+        ).fetchone()
+        pid = row["id"]
+    else:
+        cur = c.execute(
+            "INSERT INTO rollout_plans(ts,flag,feature_id,environment,stages,owner) VALUES(?,?,?,?,?,?)",
+            (time.time(), flag, feature_id, environment, json.dumps(stages), owner),
+        )
+        pid = cur.lastrowid
+    c.commit()
+    c.close()
+    return pid
+
+
+def get_plan(pid):
+    c = _conn()
+    r = c.execute("SELECT * FROM rollout_plans WHERE id=?", (pid,)).fetchone()
+    c.close()
+    if not r:
+        return None
+    d = dict(r)
+    d["stages"] = json.loads(d["stages"])
+    return d
+
+
+def update_plan(pid, **fields):
+    c = _conn()
+    sets = ",".join(f"{k}=?" for k in fields)
+    c.execute(f"UPDATE rollout_plans SET {sets} WHERE id=?", (*fields.values(), pid))
+    c.commit()
+    c.close()
+
+
+def flag_owner(flag, environment):
+    """Owner sub that first claimed this flag in this environment, or None."""
+    c = _conn()
+    r = c.execute(
+        "SELECT owner FROM rollout_plans WHERE flag=? AND environment=? AND owner<>'' ORDER BY id LIMIT 1",
+        (flag, environment),
+    ).fetchone()
+    c.close()
+    return r["owner"] if r else None
+
+
+def list_plans(owner=""):
+    c = _conn()
+    rows = []
+    for r in c.execute("SELECT * FROM rollout_plans WHERE owner=? ORDER BY id DESC LIMIT 20", (owner,)):
+        d = dict(r)
+        d["stages"] = json.loads(d["stages"])
+        rows.append(d)
+    c.close()
+    return rows
