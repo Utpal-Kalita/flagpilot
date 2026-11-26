@@ -133,13 +133,30 @@ def register_flag(name, feature_id, owner):
 
 
 def claim_flag(name, owner):
-    """Atomically claim a flag name for owner (feature_id pending). Returns the
-    registry record, which may belong to someone else if they won the race."""
+    """Atomically claim a flag name for owner (feature_id pending) with a fresh
+    operation id. Returns the registry record, which may belong to someone else
+    if they won the race. A same-owner pending claim keeps its original op_id so
+    a retry can recognise its own earlier write."""
+    import uuid
+    c = _conn()
     try:
-        register_flag(name, None, owner)
+        c.execute("INSERT INTO flags_registry(ts,name,feature_id,owner,op_id) VALUES(?,?,?,?,?)",
+                  (time.time(), name, None, owner, uuid.uuid4().hex))
+        c.commit()
     except Exception:
         pass  # UNIQUE(name): someone already holds it; the read below decides
+    finally:
+        c.close()
     return flag_record(name)
+
+
+def release_claim(name, owner):
+    """Drop a still-pending (no feature) claim, e.g. when the upstream name is
+    taken by something we did not write."""
+    c = _conn()
+    c.execute("DELETE FROM flags_registry WHERE name=? AND owner=? AND feature_id IS NULL", (name, owner))
+    c.commit()
+    c.close()
 
 
 def set_flag_feature_id(name, feature_id, owner):
@@ -173,6 +190,13 @@ def seed_flag_owner(name, feature_id, owner):
 def init():
     c = _conn()
     c.executescript(_DDL_PG if USE_PG else _DDL_SQLITE)
+    # Provenance token for flag-creation writes (see main.create_flag).
+    if USE_PG:
+        c.execute("ALTER TABLE flags_registry ADD COLUMN IF NOT EXISTS op_id TEXT")
+    else:
+        fcols = [r["name"] for r in c.execute("PRAGMA table_info(flags_registry)").fetchall()]
+        if "op_id" not in fcols:
+            c.execute("ALTER TABLE flags_registry ADD COLUMN op_id TEXT")
     # Migrate tables created before per-user ownership existed.
     for table in _OWNER_TABLES:
         if USE_PG:

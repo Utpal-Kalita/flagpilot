@@ -74,32 +74,55 @@ class NewFlag(BaseModel):
     description: str = ""
 
 
+def _op_marker(op_id):
+    return f"[flagpilot-op:{op_id}]"
+
+
 @app.post("/api/flags")
 async def create_flag(body: NewFlag, user=Depends(auth.require_user)):
     """Create (or reconcile) a flag for the caller.
 
-    Order matters because creation is a write against a shared upstream project:
-    1. reserve pre-existing upstream flags to the admin owner, so they can never
-       be adopted by a user,
-    2. claim the name in the registry first (UNIQUE), so a name has one owner,
-    3. adopt an upstream feature of that name if one exists (lost response from
-       an earlier attempt of the same user), else create it once,
-    4. after a timeout, reconcile by name before giving up; never retry the write.
+    Creation is a write against a shared upstream project, so ownership never
+    rests on a name match alone:
+    1. reserve pre-existing upstream flags to the admin owner,
+    2. claim the name in the registry first (UNIQUE) with a durable operation id,
+    3. the upstream feature is created with that operation id in its description;
+       an upstream feature of the same name is adopted ONLY if it carries this
+       claim's operation id (or is already the registered feature). Anything else
+       is a name we did not write: 409, claim released, nothing adopted,
+    4. after a timeout, look the name up and apply the same provenance test;
+       the write is never retried blindly.
     """
     await _seed_flag_registry()
     rec = store.claim_flag(body.name, user["sub"])
     if not rec or rec["owner"] != user["sub"]:
         raise HTTPException(404, "flag not found")  # do not reveal another workspace's flag
+    marker = _op_marker(rec.get("op_id") or "")
+
+    def ours(feat):
+        if not feat:
+            return False
+        if rec.get("feature_id") and feat.get("id") == rec["feature_id"]:
+            return True
+        return bool(rec.get("op_id")) and marker in (feat.get("description") or "")
+
     feat = await flagsmith_client.find_feature(body.name)
     created = False
+    if feat and not ours(feat):
+        store.release_claim(body.name, user["sub"])
+        raise HTTPException(409, "a flag with this name already exists upstream and was not created by this workspace")
     if not feat:
+        desc = f"{body.description} {marker}".strip()
         try:
-            feat = await flagsmith_client.create_feature(body.name, body.description)
+            feat = await flagsmith_client.create_feature(body.name, desc)
             created = True
         except httpx.TimeoutException:
             feat = await flagsmith_client.find_feature(body.name)  # did the write land?
             if not feat:
-                raise  # genuinely unknown: 502, claim stays pending, user can retry safely
+                raise  # genuinely unknown: 502, claim stays pending, retry is safe
+            if not ours(feat):
+                store.release_claim(body.name, user["sub"])
+                raise HTTPException(409, "a flag with this name already exists upstream and was not created by this workspace")
             created = True
     store.set_flag_feature_id(body.name, feat.get("id"), user["sub"])
     store.log_audit("integration-agent", "flag_created" if created else "flag_adopted",

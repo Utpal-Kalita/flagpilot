@@ -34,8 +34,8 @@ async def _fake_list_features():
 
 async def _fake_create_feature(name, description=""):
     fid = max(f["id"] for f in FAKE_FLAGS) + 1
-    FAKE_FLAGS.append({"id": fid, "name": name})
-    return {"id": fid, "name": name}
+    FAKE_FLAGS.append({"id": fid, "name": name, "description": description})
+    return {"id": fid, "name": name, "description": description}
 
 
 flagsmith_client.list_features = _fake_list_features
@@ -220,3 +220,48 @@ def test_pre_existing_upstream_flag_is_never_adopted_by_a_user():
     as_user(USER_B)
     assert client.post("/api/flags", json={"name": "made_in_flagsmith_ui"}).status_code == 404
     assert store.flag_record("made_in_flagsmith_ui")["owner"] != "user-b"
+
+
+def test_direct_upstream_creation_race_is_never_adopted():
+    """Someone creates the same name directly in Flagsmith after the admin
+    reservation sweep but before the user's lookup: no operation id, so the
+    user must NOT end up owning it."""
+    real_seed = main._seed_flag_registry
+
+    async def seed_then_race():
+        await real_seed()
+        if _count("raced_name_flag") == 0:
+            FAKE_FLAGS.append({"id": 500, "name": "raced_name_flag", "description": "made by someone else"})
+
+    main._seed_flag_registry = seed_then_race
+    try:
+        as_user(USER_B)
+        r = client.post("/api/flags", json={"name": "raced_name_flag"})
+        assert r.status_code == 409, r.text
+        rec = store.flag_record("raced_name_flag")
+        assert rec is None or rec["owner"] != "user-b"          # claim released, not owned
+        assert "raced_name_flag" not in names(client.get("/api/flags"))
+    finally:
+        main._seed_flag_registry = real_seed
+    # after the next sweep the raced flag is admin-reserved, still not user-b's
+    as_user(USER_B)
+    assert client.post("/api/flags", json={"name": "raced_name_flag"}).status_code in (404, 409)
+    assert (store.flag_record("raced_name_flag") or {}).get("owner") != "user-b"
+
+
+def test_lost_response_adoption_requires_matching_operation_id():
+    real = flagsmith_client.create_feature
+
+    async def created_then_lost(name, description=""):
+        await _fake_create_feature(name, description)
+        raise httpx.ConnectTimeout("lost")
+
+    flagsmith_client.create_feature = created_then_lost
+    try:
+        as_user(USER_A)
+        r = client.post("/api/flags", json={"name": "provenance_flag"})
+        assert r.status_code == 200
+        up = next(f for f in FAKE_FLAGS if f["name"] == "provenance_flag")
+        assert store.flag_record("provenance_flag")["op_id"] in up["description"]
+    finally:
+        flagsmith_client.create_feature = real

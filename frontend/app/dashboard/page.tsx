@@ -60,9 +60,10 @@ export default function Dashboard() {
 
   async function act(label: string, fn: () => Promise<unknown>) {
     setBusy(label);
-    try { await fn(); await refresh(); }
+    try { await fn(); }
     catch (e) { setError(String(e)); }
-    finally { setBusy(""); }
+    finally { setBusy(""); }   // pending never waits on the follow-up refresh
+    void refresh();
   }
 
   async function signOut() {
