@@ -432,6 +432,30 @@ async def github_analyse(user=Depends(auth.require_user)):
     return res
 
 
+class CleanupIn(BaseModel):
+    flag: str = Field(min_length=1, max_length=100)
+    confirm: bool = False
+
+
+@app.post("/api/github/cleanup-pr")
+async def github_cleanup_pr(body: CleanupIn, user=Depends(auth.require_user)):
+    """Opens a PR in the user's selected repo adding a usage checklist. Needs confirm=true; edits no code."""
+    if not body.confirm:
+        raise HTTPException(400, "confirm=true required: this opens a pull request in your repository")
+    rec, tok = _gh_token(user)
+    if not rec["repo"]:
+        raise HTTPException(409, "select a repository first")
+    base = rec["branch"] or "main"
+    res = await gh.analyse_repo(tok, rec["repo"], base, [])
+    usages = [u for u in res["flag_usages"] if u["flag"] == body.flag]
+    try:
+        out = await gh.open_cleanup_pr(tok, rec["repo"], base, body.flag, usages)
+    except ValueError as e:
+        raise HTTPException(409, str(e))
+    store.log_audit("user", "cleanup_pr_opened", {"repo": rec["repo"], "flag": body.flag, "pr": out["pr_url"]}, owner=user["sub"])
+    return {**out, "method": "deterministic checklist (not AI); no code edited"}
+
+
 @app.get("/api/ai/status")
 async def ai_status(user=Depends(auth.require_user)):
     return {"provider_connected": ai.configured(),

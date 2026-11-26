@@ -153,3 +153,34 @@ def test_propose_endpoint_creates_nothing_and_validates_length():
     r = client.post("/api/integrate/propose", json={"description": "new checkout experience"})
     assert r.status_code == 200 and r.json()["source"] == "deterministic"
     assert r.json()["repo_scanned"] is False
+
+
+def test_cleanup_pr_requires_confirm_and_selection_and_edits_no_code(monkeypatch):
+    calls = []
+
+    async def analyse(token, repo, branch, known=()):
+        return {"files_scanned": 1, "flag_usages": [
+            {"flag": "old_flag", "path": "a.py", "line": 3}, {"flag": "other", "path": "b.py", "line": 1}]}
+
+    async def opener(token, repo, base, flag, usages):
+        calls.append((repo, flag, usages))
+        return {"pr_url": "https://example.invalid/pr/1", "branch": "flagpilot/cleanup-old_flag"}
+
+    monkeypatch.setattr(gh, "analyse_repo", analyse)
+    monkeypatch.setattr(gh, "open_cleanup_pr", opener)
+    as_user(USER_A)
+    client.post("/api/github/connect", json={"token": SECRET_TOKEN})
+    assert client.post("/api/github/cleanup-pr", json={"flag": "old_flag", "confirm": True}).status_code == 409
+    client.post("/api/github/select", json={"repo": "octo/app"})
+    assert client.post("/api/github/cleanup-pr", json={"flag": "old_flag"}).status_code == 400
+    assert calls == []
+    r = client.post("/api/github/cleanup-pr", json={"flag": "old_flag", "confirm": True})
+    assert r.status_code == 200 and "not AI" in r.json()["method"]
+    assert calls[0][2] == [{"flag": "old_flag", "path": "a.py", "line": 3}]
+    as_user(USER_B)
+    assert client.post("/api/github/cleanup-pr", json={"flag": "x", "confirm": True}).status_code == 409
+
+
+def test_cleanup_report_is_deterministic_text():
+    t = gh.cleanup_report("f", [{"path": "a.py", "line": 2}])
+    assert "a.py" in t and "No source code was modified" in t
