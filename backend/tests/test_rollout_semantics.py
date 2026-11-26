@@ -89,3 +89,17 @@ def test_rollback_kills_flag_for_all_identities(plan):
             assert p["flag_enabled_now"] is False, (
                 f"plan {p['id']} ({p['status']}) does not reflect the disabled flag"
             )
+
+
+def test_audit_timestamps_keep_second_precision():
+    """Regression: Postgres REAL (float4) quantised epoch seconds by minutes,
+    so new audit rows read as ~an hour old. Needs a live backend."""
+    import time
+    before = time.time()
+    resp = requests.post(f"{API}/api/flags", headers=HEADERS, timeout=120,
+                         json={"name": f"ts_probe_{int(before)}"})
+    assert resp.status_code == 200, resp.text
+    rows = requests.get(f"{API}/api/audit", headers=HEADERS, timeout=60).json()
+    newest = max(r["ts"] for r in rows if r["action"] == "flag_created")
+    assert abs(newest - time.time()) < 120, "audit timestamp is quantised"
+    assert newest >= before - 1

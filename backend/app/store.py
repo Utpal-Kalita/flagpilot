@@ -67,7 +67,7 @@ CREATE TABLE IF NOT EXISTS audit_log(
 );
 """
 
-_DDL_PG = _DDL_SQLITE.replace("INTEGER PRIMARY KEY AUTOINCREMENT", "SERIAL PRIMARY KEY")
+_DDL_PG = _DDL_SQLITE.replace("INTEGER PRIMARY KEY AUTOINCREMENT", "SERIAL PRIMARY KEY").replace(" REAL", " DOUBLE PRECISION")
 
 
 class _Cursor:
@@ -229,6 +229,12 @@ def seed_flag_owners(features, owner):
 def init():
     c = _conn()
     c.executescript(_DDL_PG if USE_PG else _DDL_SQLITE)
+    if USE_PG:
+        # REAL is float4 in Postgres: epoch seconds lose ~minutes of precision.
+        # Widen any such column created by an earlier version.
+        for r in c.execute("SELECT table_name, column_name FROM information_schema.columns "
+                           "WHERE table_schema='public' AND data_type='real'").fetchall():
+            c.execute(f'ALTER TABLE "{r["table_name"]}" ALTER COLUMN "{r["column_name"]}" TYPE DOUBLE PRECISION')
     # Provenance token for flag-creation writes (see main.create_flag).
     if USE_PG:
         c.execute("ALTER TABLE flags_registry ADD COLUMN IF NOT EXISTS op_id TEXT")
