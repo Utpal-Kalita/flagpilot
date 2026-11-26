@@ -53,6 +53,11 @@ CREATE TABLE IF NOT EXISTS rollout_plans(
     current_stage INTEGER NOT NULL DEFAULT 0,
     status TEXT NOT NULL DEFAULT 'pending_approval', owner TEXT NOT NULL DEFAULT ''
 );
+CREATE TABLE IF NOT EXISTS flags_registry(
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts REAL NOT NULL, name TEXT NOT NULL UNIQUE, feature_id INTEGER,
+    owner TEXT NOT NULL DEFAULT ''
+);
 CREATE TABLE IF NOT EXISTS audit_log(
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     ts REAL NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL, detail TEXT, owner TEXT NOT NULL DEFAULT ''
@@ -117,6 +122,35 @@ def _conn():
 
 
 _OWNER_TABLES = ("telemetry_events", "incidents", "rollout_plans", "audit_log")
+
+
+def register_flag(name, feature_id, owner):
+    c = _conn()
+    c.execute("INSERT INTO flags_registry(ts,name,feature_id,owner) VALUES(?,?,?,?)",
+              (time.time(), name, feature_id, owner))
+    c.commit()
+    c.close()
+
+
+def flag_record(name):
+    c = _conn()
+    r = c.execute("SELECT * FROM flags_registry WHERE name=?", (name,)).fetchone()
+    c.close()
+    return dict(r) if r else None
+
+
+def list_flag_records(owner):
+    c = _conn()
+    rows = [dict(r) for r in c.execute(
+        "SELECT * FROM flags_registry WHERE owner=? ORDER BY id DESC", (owner,))]
+    c.close()
+    return rows
+
+
+def seed_flag_owner(name, feature_id, owner):
+    """Reserve a pre-existing Flagsmith flag to an owner if not yet registered."""
+    if not flag_record(name):
+        register_flag(name, feature_id, owner)
 
 
 def init():

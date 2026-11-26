@@ -2,6 +2,7 @@
 
 AI proposes. Flagsmith controls. Monitoring verifies. Humans approve.
 """
+import os
 import random
 import time
 
@@ -22,9 +23,26 @@ app.add_middleware(
 )
 
 
+# Owner (Supabase user sub) that pre-existing/shared Flagsmith flags are reserved
+# to. Only this workspace can plan rollouts or rollbacks on them; arbitrary
+# signups can only create and operate flags of their own.
+ADMIN_OWNER = os.environ.get("FLAGPILOT_ADMIN_OWNER") or ("admin" if auth.AUTH_ENABLED else "dev")
+
+
+async def _seed_flag_registry():
+    """Reserve every flag that already exists in the Flagsmith project to the
+    admin owner, unless a user already owns it through FlagPilot."""
+    try:
+        for feat in await flagsmith_client.list_features():
+            store.seed_flag_owner(feat["name"], feat.get("id"), ADMIN_OWNER)
+    except Exception:
+        pass  # seeding is best-effort; registry checks still enforce ownership
+
+
 @app.on_event("startup")
-def _startup():
+async def _startup():
     store.init()
+    await _seed_flag_registry()
 
 
 @app.get("/api/health")
@@ -35,8 +53,12 @@ def health():
 # ---- Flags (Ship) ----
 
 @app.get("/api/flags")
-async def list_flags():
-    return await flagsmith_client.list_features()
+async def list_flags(user=Depends(auth.require_user)):
+    """Live Flagsmith state for the flags the caller owns — never the whole project."""
+    await _seed_flag_registry()
+    owned = {r["name"] for r in store.list_flag_records(user["sub"])}
+    feats = await flagsmith_client.list_features()
+    return [f for f in feats if f["name"] in owned]
 
 
 class NewFlag(BaseModel):
@@ -46,7 +68,12 @@ class NewFlag(BaseModel):
 
 @app.post("/api/flags")
 async def create_flag(body: NewFlag, user=Depends(auth.require_user)):
+    existing = store.flag_record(body.name)
+    if existing and existing["owner"] != user["sub"]:
+        raise HTTPException(404, "flag not found")  # do not reveal another workspace's flag
     feat = await flagsmith_client.create_feature(body.name, body.description)
+    if not existing:
+        store.register_flag(body.name, feat.get("id"), user["sub"])
     store.log_audit("integration-agent", "flag_created", {"name": body.name, "id": feat.get("id")}, owner=user["sub"])
     return feat
 
@@ -61,14 +88,20 @@ class RolloutRequest(BaseModel):
 
 
 @app.post("/api/rollouts")
-def prepare_rollout(body: RolloutRequest, user=Depends(auth.require_user)):
+async def prepare_rollout(body: RolloutRequest, user=Depends(auth.require_user)):
     for st in body.stages:
         if not (0 < st <= 100):
             raise HTTPException(400, "stages must be 1-100")
-    claimed_by = store.flag_owner(body.flag, body.environment)
-    if claimed_by and claimed_by != user["sub"]:
-        raise HTTPException(409, "flag already has a rollout owner; create your own flag")
-    pid = store.save_plan(body.flag, body.feature_id, body.environment, body.stages, owner=user["sub"])
+    rec = store.flag_record(body.flag)
+    if not rec:
+        # Unknown to FlagPilot: if it exists in Flagsmith it is a shared flag,
+        # reserved to the admin owner; otherwise it does not exist at all.
+        await _seed_flag_registry()
+        rec = store.flag_record(body.flag)
+    if not rec or rec["owner"] != user["sub"]:
+        raise HTTPException(404, "flag not found")
+    pid = store.save_plan(body.flag, rec.get("feature_id") or body.feature_id,
+                          body.environment, body.stages, owner=user["sub"])
     store.log_audit("release-agent", "rollout_prepared", {"plan": pid, "flag": body.flag, "stages": body.stages}, owner=user["sub"])
     return store.get_plan(pid)
 
