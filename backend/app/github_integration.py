@@ -160,3 +160,76 @@ async def open_cleanup_pr(token, repo, base, flag, usages):
                                "base": base, "body": body})
         r.raise_for_status()
     return {"pr_url": r.json()["html_url"], "branch": branch}
+
+
+_PY_CLIENT = re.compile(r"^(\w+)\s*=\s*Flagsmith\(", re.M)
+
+
+def propose_patches(files: dict):
+    """Deterministic code modification (not AI): hardcoded Python flag constants become Flagsmith lookups.
+
+    Only files that already create a Flagsmith client are patched; everything else is reported as
+    needing manual work. Returns {patches: [{path, old_text, new_text, diff, flag}], skipped: [...]}.
+    """
+    import difflib
+    patches, skipped = [], []
+    for path, text in sorted(files.items()):
+        hits = [(i, m) for i, line in enumerate(text.splitlines()) for m in [_HARDCODED.search(line)] if m]
+        if not hits:
+            continue
+        client = _PY_CLIENT.search(text) if path.endswith(".py") else None
+        if not client:
+            skipped += [{"path": path, "name": m.group(1), "reason": "no existing Flagsmith client in a Python file; change manually"} for _, m in hits]
+            continue
+        lines = text.splitlines(keepends=True)
+        flags = []
+        for i, m in hits:
+            flag = re.sub(r"^(?:ENABLE|DISABLE|FEATURE|FF|FLAG)_", "", m.group(1)).lower()
+            if m.group(1).startswith("DISABLE_"):
+                skipped.append({"path": path, "name": m.group(1), "reason": "inverted DISABLE_ flag; change manually"})
+                continue
+            old = lines[i].rstrip("\n")
+            new = (f'{m.group(1)} = {client.group(1)}.get_environment_flags().is_feature_enabled("{flag}")'
+                   f"  # FlagPilot: was {m.group(2)}")
+            lines[i] = new + "\n"
+            flags.append(flag)
+        if flags:
+            new_text = "".join(lines)
+            diff = "".join(difflib.unified_diff(text.splitlines(True), lines, f"a/{path}", f"b/{path}"))
+            patches.append({"path": path, "new_text": new_text, "diff": diff, "flags": flags})
+    return {"patches": patches, "skipped": skipped, "method": "deterministic transform (not AI)"}
+
+
+async def propose_repo_patches(token, repo, branch):
+    paths = [p for p in await fetch_tree(token, repo, branch) if p.endswith(_CODE_EXT)
+             and "node_modules/" not in p and "/vendor/" not in p][:_MAX_FILES]
+    files = {p: await fetch_file(token, repo, p, branch) for p in paths}
+    return propose_patches(files)
+
+
+async def open_patch_pr(token, repo, base, patches):
+    branch = "flagpilot/flag-code-modification"
+    async with httpx.AsyncClient(timeout=30) as c:
+        r = await c.get(f"{API}/repos/{repo}/git/ref/heads/{base}", headers=_h(token))
+        r.raise_for_status()
+        sha = r.json()["object"]["sha"]
+        r = await c.post(f"{API}/repos/{repo}/git/refs", headers=_h(token),
+                         json={"ref": f"refs/heads/{branch}", "sha": sha})
+        if r.status_code == 422:
+            raise ValueError("branch already exists")
+        r.raise_for_status()
+        for p in patches:
+            g = await c.get(f"{API}/repos/{repo}/contents/{p['path']}", headers=_h(token), params={"ref": branch})
+            g.raise_for_status()
+            r = await c.put(f"{API}/repos/{repo}/contents/{p['path']}", headers=_h(token),
+                            json={"message": f"FlagPilot: use Flagsmith for {', '.join(p['flags'])}", "branch": branch,
+                                  "sha": g.json()["sha"],
+                                  "content": base64.b64encode(p["new_text"].encode()).decode()})
+            r.raise_for_status()
+        body = "Deterministic code transform (not AI) proposed by FlagPilot. Review the diff before merging.\n\n" + \
+               "\n".join(f"```diff\n{p['diff']}```" for p in patches)
+        r = await c.post(f"{API}/repos/{repo}/pulls", headers=_h(token),
+                         json={"title": "FlagPilot: replace hardcoded flags with Flagsmith lookups",
+                               "head": branch, "base": base, "body": body[:60000]})
+        r.raise_for_status()
+    return {"pr_url": r.json()["html_url"], "branch": branch}

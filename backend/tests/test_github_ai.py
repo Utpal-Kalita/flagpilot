@@ -184,3 +184,56 @@ def test_cleanup_pr_requires_confirm_and_selection_and_edits_no_code(monkeypatch
 def test_cleanup_report_is_deterministic_text():
     t = gh.cleanup_report("f", [{"path": "a.py", "line": 2}])
     assert "a.py" in t and "No source code was modified" in t
+
+
+def test_propose_patches_transform_is_deterministic_and_conservative():
+    py = 'from flagsmith import Flagsmith\nfs = Flagsmith(environment_key="k")\nENABLE_NEW_UI = False\nDISABLE_X = True\n'
+    out = gh.propose_patches({"a.py": py, "b.js": "const FLAG_Y = true", "c.py": "FLAG_Z = True\n"})
+    assert len(out["patches"]) == 1
+    p = out["patches"][0]
+    assert 'is_feature_enabled("new_ui")' in p["new_text"] and "was False" in p["new_text"]
+    assert "-ENABLE_NEW_UI = False" in p["diff"]
+    reasons = {s["name"]: s["reason"] for s in out["skipped"]}
+    assert set(reasons) == {"DISABLE_X", "FLAG_Y", "FLAG_Z"}
+    assert "not AI" in out["method"]
+
+
+def test_patch_pr_requires_confirm_and_never_calls_without_it(monkeypatch):
+    calls = []
+
+    async def prop(token, repo, branch):
+        return {"patches": [{"path": "a.py", "new_text": "x", "diff": "d", "flags": ["f"]}], "skipped": [], "method": "deterministic transform (not AI)"}
+
+    async def opener(token, repo, base, patches):
+        calls.append(patches)
+        return {"pr_url": "https://example.invalid/pr/2", "branch": "b"}
+
+    monkeypatch.setattr(gh, "propose_repo_patches", prop)
+    monkeypatch.setattr(gh, "open_patch_pr", opener)
+    as_user(USER_A)
+    client.post("/api/github/connect", json={"token": SECRET_TOKEN})
+    client.post("/api/github/select", json={"repo": "octo/app"})
+    assert client.post("/api/github/patch-pr", json={}).status_code == 400 and calls == []
+    pv = client.post("/api/github/propose-patches").json()
+    assert "new_text" not in pv["patches"][0] and calls == []
+    assert client.post("/api/github/patch-pr", json={"confirm": True}).status_code == 200 and len(calls) == 1
+
+
+def test_patched_python_parses_and_executes_with_a_stub_client():
+    import ast, types
+    py = 'from flagsmith import Flagsmith\nfs = Flagsmith(environment_key="k")\nENABLE_NEW_UI = False\n'
+    new = gh.propose_patches({"a.py": py})["patches"][0]["new_text"]
+    ast.parse(new)
+
+    class Flags:
+        def is_feature_enabled(self, n): return n == "new_ui"
+
+    class Stub:
+        def __init__(self, **k): pass
+        def get_environment_flags(self): return Flags()
+
+    mod = types.ModuleType("flagsmith"); mod.Flagsmith = Stub
+    import sys; sys.modules["flagsmith"] = mod
+    ns = {}
+    exec(new, ns)
+    assert ns["ENABLE_NEW_UI"] is True

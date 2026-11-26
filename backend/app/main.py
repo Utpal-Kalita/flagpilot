@@ -456,6 +456,38 @@ async def github_cleanup_pr(body: CleanupIn, user=Depends(auth.require_user)):
     return {**out, "method": "deterministic checklist (not AI); no code edited"}
 
 
+class PatchIn(BaseModel):
+    confirm: bool = False
+
+
+@app.post("/api/github/propose-patches")
+async def github_propose_patches(user=Depends(auth.require_user)):
+    """Preview only: diffs of the deterministic code modification. Changes nothing."""
+    rec, tok = _gh_token(user)
+    if not rec["repo"]:
+        raise HTTPException(409, "select a repository first")
+    res = await gh.propose_repo_patches(tok, rec["repo"], rec["branch"] or "main")
+    return {**res, "patches": [{k: v for k, v in p.items() if k != "new_text"} for p in res["patches"]]}
+
+
+@app.post("/api/github/patch-pr")
+async def github_patch_pr(body: PatchIn, user=Depends(auth.require_user)):
+    if not body.confirm:
+        raise HTTPException(400, "confirm=true required: this opens a pull request that modifies code")
+    rec, tok = _gh_token(user)
+    if not rec["repo"]:
+        raise HTTPException(409, "select a repository first")
+    res = await gh.propose_repo_patches(tok, rec["repo"], rec["branch"] or "main")
+    if not res["patches"]:
+        raise HTTPException(422, "no safely patchable hardcoded flags found")
+    try:
+        out = await gh.open_patch_pr(tok, rec["repo"], rec["branch"] or "main", res["patches"])
+    except ValueError as e:
+        raise HTTPException(409, str(e))
+    store.log_audit("user", "patch_pr_opened", {"repo": rec["repo"], "files": [p["path"] for p in res["patches"]], "pr": out["pr_url"]}, owner=user["sub"])
+    return {**out, "method": res["method"]}
+
+
 @app.get("/api/ai/status")
 async def ai_status(user=Depends(auth.require_user)):
     return {"provider_connected": ai.configured(),
