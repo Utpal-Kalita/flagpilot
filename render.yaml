@@ -39,6 +39,8 @@ services:
         sync: false
       - key: FLAGPILOT_SECRET_KEY   # Fernet key; encrypts users' stored GitHub tokens
         sync: false
+      - key: FLAGPILOT_ASYNC_INGEST
+        value: "1"
       - key: PYTHON_VERSION
         value: 3.11.9
   - type: web
@@ -65,7 +67,9 @@ services:
     envVars:
       - key: FLAGPILOT_API
         value: https://flagpilot-dl2e.onrender.com
-      - key: FLAGSMITH_ENV_KEY
-        sync: false
+      - key: FLAGSMITH_ENV_KEY   # client-side environment key (public by design); development environment
+        value: WyrW7djq2YKPNJFqUnPcfK
+      - key: DEMO_ENV
+        value: development
       - key: PYTHON_VERSION
         value: 3.11.9
