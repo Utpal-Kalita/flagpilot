@@ -55,3 +55,17 @@ services:
         sync: false
       - key: NEXT_PUBLIC_FLAGPILOT_API   # URL of the flagpilot backend service
         sync: false
+  - type: web
+    name: flagpilot-demoshop
+    runtime: python
+    plan: free
+    rootDir: sample-app
+    buildCommand: pip install -r requirements.txt gunicorn
+    startCommand: gunicorn app:app --bind 0.0.0.0:$PORT --workers 1 --threads 8
+    envVars:
+      - key: FLAGPILOT_API
+        value: https://flagpilot-dl2e.onrender.com
+      - key: FLAGSMITH_ENV_KEY
+        sync: false
+      - key: PYTHON_VERSION
+        value: 3.11.9

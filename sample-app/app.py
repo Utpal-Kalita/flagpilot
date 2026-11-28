@@ -59,9 +59,23 @@ def current_uid():
     return uid
 
 
+def cur_flag():
+    """Flag under test: the visitor's connected flag (cookie) or the env default."""
+    return request.cookies.get("fp_flag") or FLAG
+
+
+def cur_headers():
+    """Auth for FlagPilot telemetry: a telemetry-only ingest key from the visitor's
+    cookie (set by /connect), else the env session token used in local runs."""
+    k = request.cookies.get("fp_ingest")
+    if k:
+        return {"X-FlagPilot-Ingest-Key": k}
+    return _HEADERS
+
+
 def flag_on(uid):
     flags = flagsmith.get_identity_flags(identifier=uid)
-    return flags.is_feature_enabled(FLAG)
+    return flags.is_feature_enabled(cur_flag())
 
 
 # A demo workspace token (Supabase session) scopes this shop's telemetry to the
@@ -77,7 +91,7 @@ def telemetry(event, uid, new_checkout, extra=None):
     meta = {"uid": uid, "new_checkout": new_checkout, "source": "demoshop"}
     if extra:
         meta.update(extra)
-    payload = {"flag": FLAG, "environment": os.environ.get("DEMO_ENV", "development"),
+    payload = {"flag": cur_flag(), "environment": os.environ.get("DEMO_ENV", "development"),
                "event": event, "meta": meta}
     # Retry only when the request clearly did not land (connect error, 429/5xx).
     # A read timeout is ambiguous, so it is NOT retried (avoids double-counting)
@@ -85,7 +99,7 @@ def telemetry(event, uid, new_checkout, extra=None):
     for attempt in range(3):
         try:
             r = httpx.post(f"{FLAGPILOT_API}/api/telemetry", json=payload,
-                           headers=_HEADERS, timeout=20)
+                           headers=cur_headers(), timeout=20)
             if r.status_code < 400:
                 TELEMETRY_STATS["sent"] += 1
                 return
@@ -100,6 +114,20 @@ def telemetry(event, uid, new_checkout, extra=None):
     print(f"telemetry dropped: {event}", flush=True)
 
 
+@app.route("/connect")
+def connect():
+    """Point this shop at a FlagPilot workspace: /connect?key=<ingest key>&flag=<flag name>.
+    The key is telemetry-write-only; it is stored only in this browser's cookies."""
+    key = request.args.get("key", "")
+    flag = request.args.get("flag", "")
+    resp = app.make_response("", 302)
+    resp.headers["Location"] = "/"
+    if key.startswith("fpk_") and flag:
+        resp.set_cookie("fp_ingest", key, httponly=True, samesite="Lax")
+        resp.set_cookie("fp_flag", flag, samesite="Lax")
+    return resp
+
+
 @app.route("/telemetry-stats")
 def telemetry_stats():
     return TELEMETRY_STATS
@@ -108,7 +136,7 @@ def telemetry_stats():
 @app.route("/")
 def index():
     current_uid()
-    resp = app.make_response(render_template_string(PAGE, flag=FLAG, uid=g.uid))
+    resp = app.make_response(render_template_string(PAGE, flag=cur_flag(), uid=g.uid))
     resp.set_cookie("demoshop_uid", g.uid)
     return resp
 
@@ -118,7 +146,7 @@ def checkout():
     uid = current_uid()
     on = flag_on(uid)
     telemetry("checkout_attempt", uid, on)
-    resp = app.make_response(render_template_string(PAGE, flag=FLAG, uid=uid, checkout=True, new_checkout=on))
+    resp = app.make_response(render_template_string(PAGE, flag=cur_flag(), uid=uid, checkout=True, new_checkout=on))
     resp.set_cookie("demoshop_uid", uid)
     return resp
 
@@ -133,7 +161,7 @@ def pay():
     telemetry("payment_failed" if failed else "payment_succeeded", uid, on,
               {"fail_rate_used": fail_rate})
     resp = app.make_response(render_template_string(
-        PAGE, flag=FLAG, uid=uid, result="failed" if failed else "succeeded"))
+        PAGE, flag=cur_flag(), uid=uid, result="failed" if failed else "succeeded"))
     resp.set_cookie("demoshop_uid", uid)
     return resp
 

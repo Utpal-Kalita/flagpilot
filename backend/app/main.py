@@ -9,7 +9,7 @@ import re
 import random
 import time
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Request
 import httpx
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
@@ -289,11 +289,41 @@ _EVAL_MIN_GAP_S = 2.0
 _LAST_EVAL: dict = {}
 
 
+import hmac as _hmac, hashlib as _hashlib
+
+
+def _ingest_sig(sub: str) -> str:
+    secret = (os.environ.get("FLAGPILOT_SECRET_KEY") or "dev-only-secret").encode()
+    return _hmac.new(secret, b"ingest:" + sub.encode(), _hashlib.sha256).hexdigest()[:32]
+
+
+def owner_from_ingest_key(key: str):
+    """Scoped, telemetry-only credential: it can write events for one workspace and
+    nothing else (no reads, no approvals, no Flagsmith access)."""
+    try:
+        sub, sig = key.removeprefix("fpk_").rsplit(".", 1)
+    except ValueError:
+        return None
+    return sub if sub and _hmac.compare_digest(sig, _ingest_sig(sub)) else None
+
+
+@app.get("/api/ingest-key")
+def ingest_key(user=Depends(auth.require_user)):
+    return {"ingest_key": f"fpk_{user['sub']}.{_ingest_sig(user['sub'])}",
+            "scope": "telemetry write only, for this workspace"}
+
+
 @app.post("/api/telemetry")
-def ingest(ev: TelemetryEvent, user=Depends(auth.optional_user)):
+def ingest(ev: TelemetryEvent, request: Request, user=Depends(auth.optional_user)):
     """App telemetry. A valid bearer token scopes the events (and any incidents they
     trip) to that workspace; unauthenticated events land in the shared 'public' scope."""
     owner = user["sub"] if user else "public"
+    ik = request.headers.get("x-flagpilot-ingest-key")
+    if ik and not user:
+        owner = owner_from_ingest_key(ik)
+        if not owner:
+            raise HTTPException(401, "invalid ingest key")
+    user = user or ({"sub": owner} if owner != "public" else None)
     if len(json.dumps(ev.meta, default=str)) > _MAX_META_BYTES:
         raise HTTPException(413, "telemetry meta too large")
     if not _rate_ok(owner, "user" if user else "public"):
