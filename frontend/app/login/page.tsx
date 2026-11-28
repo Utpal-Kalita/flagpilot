@@ -1,62 +1,61 @@
 "use client";
 
-import { useState } from "react";
+import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
-import { supabase } from "../../lib/supabase";
 import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { Logo } from "@/components/shell/AppShell";
+import { Button } from "@/components/ui/primitives";
+import { supabase } from "@/lib/supabase";
+
+const field = "h-9 w-full rounded-md border border-line bg-bg px-3 text-sm text-fg placeholder:text-faint focus:border-accent/60 focus:outline-none";
 
 export default function Login() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [mode, setMode] = useState<"signin" | "signup">("signin");
   const [msg, setMsg] = useState("");
+  const [pending, setPending] = useState(false);
   const router = useRouter();
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!supabase) {
-      setMsg("Auth is not configured yet (missing NEXT_PUBLIC_SUPABASE_* env).");
+      setMsg("Sign-in is not configured on this deployment (NEXT_PUBLIC_SUPABASE_* is missing). The sandbox workspace still works.");
       return;
     }
-    const res =
-      mode === "signin"
-        ? await supabase.auth.signInWithPassword({ email, password })
-        : await supabase.auth.signUp({ email, password });
+    setPending(true);
+    const res = mode === "signin"
+      ? await supabase.auth.signInWithPassword({ email, password })
+      : await supabase.auth.signUp({ email, password });
+    setPending(false);
     if (res.error) setMsg(res.error.message);
-    else if (res.data.session) router.push("/dashboard");
-    else setMsg("Check your email to confirm, then sign in.");
+    else if (res.data.session) {
+      try { window.localStorage.setItem("fp.source", JSON.stringify("live")); } catch { /* ignore */ }
+      router.push("/");
+    } else setMsg("Check your email to confirm your account, then sign in.");
   }
 
   return (
-    <main className="login-wrap">
-      <div className="fpanel login-card">
-        <Link className="nav__logo" href="/">
-          <span className="mark mark--initial" aria-hidden="true">F</span>
-          FlagPilot
-        </Link>
-        <h1>{mode === "signin" ? "Sign in" : "Create your account"}</h1>
-        <form onSubmit={submit} style={{ display: "grid", gap: 14 }}>
-          <label>
-            Email
-            <input type="email" autoComplete="email" value={email} required
-              onChange={(e) => setEmail(e.target.value)} />
+    <main className="grid min-h-dvh place-items-center bg-bg px-4">
+      <div className="w-full max-w-[360px]">
+        <Link href="/" className="mb-8 inline-flex items-center gap-1.5 text-xs text-muted hover:text-fg"><ArrowLeft className="size-3.5" />Back to sandbox</Link>
+        <div className="mb-6 flex items-center gap-2.5"><Logo /><span className="text-[15px] font-semibold">FlagPilot</span></div>
+        <h1 className="text-lg font-semibold">{mode === "signin" ? "Sign in to your live workspace" : "Create your account"}</h1>
+        <p className="mt-1 text-[13px] text-muted">Live mode reads your flags, rollouts and incidents from the FlagPilot backend and Flagsmith.</p>
+        <form onSubmit={submit} className="mt-6 space-y-3">
+          <label className="block text-xs font-medium text-muted">Email
+            <input className={`${field} mt-1.5`} type="email" autoComplete="email" value={email} required onChange={(e) => setEmail(e.target.value)} />
           </label>
-          <label>
-            Password
-            <input type="password" autoComplete={mode === "signin" ? "current-password" : "new-password"}
-              value={password} required onChange={(e) => setPassword(e.target.value)} />
+          <label className="block text-xs font-medium text-muted">Password
+            <input className={`${field} mt-1.5`} type="password" autoComplete={mode === "signin" ? "current-password" : "new-password"} value={password} required onChange={(e) => setPassword(e.target.value)} />
           </label>
-          <button type="submit" className="btn btn--primary">
-            {mode === "signin" ? "Sign in" : "Sign up"}
-          </button>
+          <Button type="submit" variant="primary" size="lg" className="w-full" loading={pending}>{mode === "signin" ? "Sign in" : "Create account"}</Button>
         </form>
-        {msg && <p className="err">{msg}</p>}
-        <p style={{ margin: 0, fontSize: 14 }}>
-          <a className="link" href="#" style={{ textDecoration: "none" }}
-            onClick={(e) => { e.preventDefault(); setMode(mode === "signin" ? "signup" : "signin"); }}>
-            {mode === "signin" ? "Need an account? Sign up" : "Have an account? Sign in"}
-          </a>
-        </p>
+        {msg && <p role="alert" className="mt-3 rounded-md border border-bad/30 bg-bad/[0.07] px-3 py-2 text-xs text-[#fca5a5]">{msg}</p>}
+        <button className="mt-4 text-xs text-accent hover:underline" onClick={() => { setMsg(""); setMode(mode === "signin" ? "signup" : "signin"); }}>
+          {mode === "signin" ? "Need an account? Sign up" : "Have an account? Sign in"}
+        </button>
       </div>
     </main>
   );
