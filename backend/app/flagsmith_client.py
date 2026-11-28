@@ -86,6 +86,29 @@ async def get_feature_state(environment: str, feature_id: int):
         return results[0] if results else None
 
 
+async def get_effective_enabled(environment: str, feature_id: int):
+    """True when the flag is on for anyone: default state or an enabled segment
+    override in the newest live version. A rollout stage on a flag whose default
+    is OFF is served only through its segment override, so the default state
+    alone would wrongly read as 'disabled'."""
+    env_id = ENV_IDS[environment]
+    async with httpx.AsyncClient(timeout=15) as c:
+        r = await c.get(f"{BASE}/environments/{env_id}/features/{feature_id}/versions/", headers=_headers())
+        r.raise_for_status()
+        d = r.json()
+        vs = d if isinstance(d, list) else d.get("results", [])
+        live = [v for v in vs if v.get("is_live")]
+        if not live:
+            fs = await get_feature_state(environment, feature_id)
+            return bool(fs and fs.get("enabled"))
+        v = max(live, key=lambda x: x.get("live_from") or "")
+        r = await c.get(f"{BASE}/environments/{env_id}/features/{feature_id}/versions/{v['uuid']}/featurestates/", headers=_headers())
+        r.raise_for_status()
+        d = r.json()
+        states = d if isinstance(d, list) else d.get("results", [])
+        return any(s.get("enabled") and s.get("identity") is None for s in states)
+
+
 async def _list_segments(client):
     r = await client.get(f"{BASE}/projects/{PROJECT_ID}/segments/", headers=_headers())
     r.raise_for_status()

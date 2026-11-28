@@ -179,8 +179,7 @@ async def list_rollouts(user=Depends(auth.require_user)):
         key = (p["environment"], p["feature_id"])
         if key not in states:
             try:
-                fs = await flagsmith_client.get_feature_state(p["environment"], p["feature_id"])
-                states[key] = bool(fs and fs.get("enabled"))
+                states[key] = bool(await flagsmith_client.get_effective_enabled(p["environment"], p["feature_id"]))
             except Exception:
                 states[key] = None
         p["flag_enabled_now"] = states[key]

@@ -1,5 +1,9 @@
 """Deterministic threshold-based anomaly detection. No LLM in the safety path."""
+import threading
+
 from . import store
+
+_EVAL_LOCK = threading.Lock()  # telemetry arrives on parallel threads; serialise the check-then-create so one breach opens one incident
 
 # metric -> (event_numerator, event_denominator, threshold, min_samples)
 RULES = {
@@ -23,6 +27,11 @@ EXPOSED_RULES = {
 
 
 def evaluate(flag: str, environment: str, owner: str = ""):
+    with _EVAL_LOCK:
+        return _evaluate(flag, environment, owner)
+
+
+def _evaluate(flag: str, environment: str, owner: str = ""):
     """Evaluate all rules for a flag/environment/owner over the recent window.
 
     Returns a list of newly created (flag, metric, baseline, observed, incident_id)
