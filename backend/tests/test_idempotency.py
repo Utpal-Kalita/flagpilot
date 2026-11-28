@@ -28,3 +28,15 @@ def test_concurrent_stage_claim_has_single_winner():
     wins = _run(claim)
     assert wins.count(True) == 1
     assert store.get_plan(pid)["current_stage"] == 1
+
+
+def test_legacy_duplicates_are_superseded_then_index_applies():
+    store.init()
+    c = store._conn()
+    c.execute("DROP INDEX IF EXISTS one_open_plan")
+    for _ in range(3):
+        c.execute("INSERT INTO rollout_plans(ts,flag,feature_id,environment,stages,owner) VALUES(1,'f3',3,'development','[10]','u')")
+    c.commit(); c.close()
+    store.init()
+    open_ = [p for p in store.list_plans(owner="u") if p["flag"] == "f3" and p["status"] in ("pending_approval", "active")]
+    assert len(open_) == 1

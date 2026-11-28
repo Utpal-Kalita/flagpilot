@@ -235,6 +235,11 @@ def init():
         for r in c.execute("SELECT table_name, column_name FROM information_schema.columns "
                            "WHERE table_schema='public' AND data_type='real'").fetchall():
             c.execute(f'ALTER TABLE "{r["table_name"]}" ALTER COLUMN "{r["column_name"]}" TYPE DOUBLE PRECISION')
+    # Legacy duplicates (created before dedupe existed): keep the oldest open
+    # plan per owner+flag+environment, mark the rest 'superseded' (rows kept).
+    c.execute("UPDATE rollout_plans SET status='superseded' WHERE status IN ('pending_approval','active') "
+              "AND id NOT IN (SELECT MIN(id) FROM rollout_plans WHERE status IN ('pending_approval','active') "
+              "GROUP BY owner, flag, environment)")
     try:
         c.execute("CREATE UNIQUE INDEX IF NOT EXISTS one_open_plan ON rollout_plans(owner, flag, environment) "
                   "WHERE status IN ('pending_approval','active')")
