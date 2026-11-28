@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          "public/index.html"
+        ],
+        "createdAt": "2026-11-28T23:24:36.338Z",
+        "reason": "Claude: flagged line is the taste-skill kit's window fragment column header; the kit's own CSS sets it and the skill forbids editing kit files"
+      }
+    ]
+  }
+}
