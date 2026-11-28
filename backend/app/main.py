@@ -259,6 +259,10 @@ def _rate_ok(key, kind):
     return True
 
 
+_EVAL_MIN_GAP_S = 2.0
+_LAST_EVAL: dict = {}
+
+
 @app.post("/api/telemetry")
 def ingest(ev: TelemetryEvent, user=Depends(auth.optional_user)):
     """App telemetry. A valid bearer token scopes the events (and any incidents they
@@ -269,7 +273,15 @@ def ingest(ev: TelemetryEvent, user=Depends(auth.optional_user)):
     if not _rate_ok(owner, "user" if user else "public"):
         raise HTTPException(429, "telemetry rate limit exceeded")
     store.add_event(ev.flag, ev.environment, ev.event, ev.meta, owner=owner)
-    breaches = detection.evaluate(ev.flag, ev.environment, owner=owner)
+    # Evaluate at most once per _EVAL_MIN_GAP_S per flag/owner: each evaluation costs
+    # several remote-DB queries, and detection windows are 300s, so per-event
+    # evaluation only throttled ingestion on a free-tier remote Postgres.
+    key = (ev.flag, ev.environment, owner)
+    now = time.time()
+    breaches = []
+    if now - _LAST_EVAL.get(key, 0.0) >= _EVAL_MIN_GAP_S:
+        _LAST_EVAL[key] = now
+        breaches = detection.evaluate(ev.flag, ev.environment, owner=owner)
     return {"accepted": True, "breaches": [
         {"incident_id": iid, "metric": m, "baseline": b, "observed": o} for _, m, b, o, iid in breaches
     ]}

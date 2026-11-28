@@ -11,6 +11,7 @@ IN hit the bug. FlagPilot detects the failure-rate breach and recommends a
 rollback.
 """
 import os
+import time
 import random
 import uuid
 
@@ -69,20 +70,39 @@ FLAGPILOT_TOKEN = os.environ.get("FLAGPILOT_TOKEN", "")
 _HEADERS = {"Authorization": f"Bearer {FLAGPILOT_TOKEN}"} if FLAGPILOT_TOKEN else {}
 
 
+TELEMETRY_STATS = {"sent": 0, "dropped": 0}
+
+
 def telemetry(event, uid, new_checkout, extra=None):
     meta = {"uid": uid, "new_checkout": new_checkout, "source": "demoshop"}
     if extra:
         meta.update(extra)
-    try:
-        httpx.post(
-            f"{FLAGPILOT_API}/api/telemetry",
-            json={"flag": FLAG, "environment": os.environ.get("DEMO_ENV", "development"),
-                  "event": event, "meta": meta},
-            headers=_HEADERS,
-            timeout=5,
-        )
-    except Exception:
-        pass  # telemetry must never break the store
+    payload = {"flag": FLAG, "environment": os.environ.get("DEMO_ENV", "development"),
+               "event": event, "meta": meta}
+    # Retry only when the request clearly did not land (connect error, 429/5xx).
+    # A read timeout is ambiguous, so it is NOT retried (avoids double-counting)
+    # and is counted in TELEMETRY_STATS so loss is observable at /telemetry-stats.
+    for attempt in range(3):
+        try:
+            r = httpx.post(f"{FLAGPILOT_API}/api/telemetry", json=payload,
+                           headers=_HEADERS, timeout=20)
+            if r.status_code < 400:
+                TELEMETRY_STATS["sent"] += 1
+                return
+            if r.status_code not in (429, 500, 502, 503, 504):
+                break
+        except (httpx.ConnectError, httpx.ConnectTimeout):
+            pass
+        except Exception:
+            break
+        time.sleep(0.5 * (attempt + 1))
+    TELEMETRY_STATS["dropped"] += 1
+    print(f"telemetry dropped: {event}", flush=True)
+
+
+@app.route("/telemetry-stats")
+def telemetry_stats():
+    return TELEMETRY_STATS
 
 
 @app.route("/")
