@@ -13,9 +13,9 @@ import { DemoControls } from "./DemoControls";
 export function Logo({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 24 24" className={cn("size-6", className)} aria-hidden>
-      <rect x="0.5" y="0.5" width="23" height="23" rx="6" fill="#191f2b" stroke="#2f3848" />
-      <path d="M8 18V6.5" stroke="#f1f5f9" strokeWidth="1.6" strokeLinecap="round" />
-      <path d="M8 7h8.2l-2 2.75 2 2.75H8" fill="#818cf8" />
+      <rect x="0.5" y="0.5" width="23" height="23" rx="6" fill="#1c1c21" stroke="#34343c" />
+      <path d="M8 18V6.5" stroke="#ededef" strokeWidth="1.6" strokeLinecap="round" />
+      <path d="M8 7h8.2l-2 2.75 2 2.75H8" fill="#7aa2f7" />
     </svg>
   );
 }
@@ -23,12 +23,12 @@ export function Logo({ className }: { className?: string }) {
 export const initials = (n: string) => n.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
 
 const NAV = [
-  { href: "/", label: "Overview", icon: LayoutDashboard },
-  { href: "/applications", label: "Applications", icon: AppWindow },
-  { href: "/rollouts", label: "Rollouts", icon: Flag },
-  { href: "/incidents", label: "Incidents", icon: ShieldAlert },
-  { href: "/activity", label: "Activity log", icon: Activity },
-  { href: "/settings", label: "Settings", icon: Settings },
+  { href: "/app", label: "Overview", icon: LayoutDashboard },
+  { href: "/app/applications", label: "Applications", icon: AppWindow },
+  { href: "/app/rollouts", label: "Rollouts", icon: Flag },
+  { href: "/app/incidents", label: "Incidents", icon: ShieldAlert },
+  { href: "/app/activity", label: "Activity log", icon: Activity },
+  { href: "/app/settings", label: "Settings", icon: Settings },
 ];
 
 function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
@@ -44,7 +44,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
       </div>
 
       <div className="px-3 pb-3">
-        <Link href="/applications" onClick={onNavigate} className="flex w-full items-center gap-2.5 rounded-md border border-line bg-card px-2.5 py-2 text-left hover:border-[#323b4b]" aria-label="Choose application">
+        <Link href="/app/applications" onClick={onNavigate} className="flex w-full items-center gap-2.5 rounded-md border border-line bg-card px-2.5 py-2 text-left hover:border-[#3a3a43]" aria-label="Choose application">
           <span className={cn("grid size-6 place-items-center rounded text-2xs font-semibold", app ? "bg-accent/15 text-accent" : "bg-raised text-faint")}>
             {app ? initials(app.name) : "—"}
           </span>
@@ -58,7 +58,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
 
       <nav className="flex-1 space-y-0.5 px-3" aria-label="Main">
         {NAV.map((n) => {
-          const active = n.href === "/" ? path === "/" : path.startsWith(n.href);
+          const active = n.href === "/app" ? path === "/app" : path.startsWith(n.href);
           return (
             <Link
               key={n.href}
@@ -72,7 +72,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
             >
               <n.icon className={cn("size-4", active ? "text-accent" : "text-faint")} />
               {n.label}
-              {n.href === "/incidents" && open > 0 && (
+              {n.href === "/app/incidents" && open > 0 && (
                 <span className="ml-auto grid h-4 min-w-4 place-items-center rounded bg-bad px-1 text-2xs font-semibold text-white tabular">{open}</span>
               )}
             </Link>
@@ -88,7 +88,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         <p className="mt-1 text-2xs leading-4 text-faint">
           {s.simulated ? "Demo Shop data is generated in your browser. No Flagsmith changes are made." : "Connected to the FlagPilot backend and Flagsmith."}
         </p>
-        <Link href="/settings" onClick={onNavigate} className="mt-2 inline-flex items-center gap-1 text-2xs font-medium text-accent hover:underline">
+        <Link href="/app/settings" onClick={onNavigate} className="mt-2 inline-flex items-center gap-1 text-2xs font-medium text-accent hover:underline">
           Change data source <ArrowRight className="size-3" />
         </Link>
       </div>
@@ -107,7 +107,7 @@ function IncidentBanner() {
         <span className="size-2 rounded-full bg-bad animate-pulse-dot" aria-hidden />
         <span className="font-medium text-[#fca5a5]">{pending.code}</span>
         <span className="text-fg">{pending.featureName}: {pending.metricLabel.toLowerCase()} is above its threshold. A rollback is waiting for your approval.</span>
-        <Link href={`/incidents/${pending.id}/rollback`} className="ml-auto inline-flex items-center gap-1 font-medium text-fg hover:underline">
+        <Link href={`/app/incidents/${pending.id}/rollback`} className="ml-auto inline-flex items-center gap-1 font-medium text-fg hover:underline">
           Review rollback <ArrowRight className="size-3.5" />
         </Link>
       </div>

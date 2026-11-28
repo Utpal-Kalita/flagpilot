@@ -1,0 +1,5 @@
+[
+  {"check": "button-styles", "target": "one screen", "reason": "The extra styles are drawn buttons inside the product mock (the real approval screen's Reject and Approve), not page buttons."},
+  {"check": "one-section", "target": "div.ui.app", "reason": "This is the kit's app-frame recipe: one app window across the wrap, as sections-library.md specifies for software."},
+  {"check": "hero-lines", "target": "section.hero h1", "reason": "The h1 is final at 49 characters and sets on two to three lines at 1440 in the dealt pairing; the check fills a synthetic string."}
+]

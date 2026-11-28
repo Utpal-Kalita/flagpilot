@@ -14,8 +14,8 @@ const button = cva(
   {
     variants: {
       variant: {
-        primary: "bg-accent text-[#0b0d1a] hover:bg-[#949ef9]",
-        secondary: "border border-line bg-raised text-fg hover:border-[#323b4b] hover:bg-[#1e2533]",
+        primary: "bg-fg text-bg hover:bg-white",
+        secondary: "border border-line bg-raised text-fg hover:border-[#3a3a43] hover:bg-[#232329]",
         ghost: "text-muted hover:bg-raised hover:text-fg",
         danger: "bg-bad text-white hover:bg-[#f05252]",
         dangerOutline: "border border-bad/40 text-[#fca5a5] hover:border-bad/70 hover:bg-bad/10",
@@ -97,7 +97,7 @@ const tones = {
   ok: "text-[#4ade80] bg-ok/10 border-ok/25",
   warn: "text-[#fbbf24] bg-warn/10 border-warn/25",
   bad: "text-[#f87171] bg-bad/10 border-bad/30",
-  accent: "text-[#a5b4fc] bg-accent/10 border-accent/25",
+  accent: "text-[#a9c3fa] bg-accent/10 border-accent/25",
   muted: "text-muted bg-white/[0.03] border-line",
   sim: "text-sim bg-sim/10 border-sim/30",
 } as const;

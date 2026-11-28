@@ -32,14 +32,14 @@ export default function Login() {
     if (res.error) setMsg(res.error.message);
     else if (res.data.session) {
       try { window.localStorage.setItem("fp.source", JSON.stringify("live")); } catch { /* ignore */ }
-      router.push("/");
+      router.push("/app");
     } else setMsg("Check your email to confirm your account, then sign in.");
   }
 
   return (
     <main className="grid min-h-dvh place-items-center bg-bg px-4">
       <div className="w-full max-w-[360px]">
-        <Link href="/" className="mb-8 inline-flex items-center gap-1.5 text-xs text-muted hover:text-fg"><ArrowLeft className="size-3.5" />Back to sandbox</Link>
+        <Link href="/app" className="mb-8 inline-flex items-center gap-1.5 text-xs text-muted hover:text-fg"><ArrowLeft className="size-3.5" />Back to sandbox</Link>
         <div className="mb-6 flex items-center gap-2.5"><Logo /><span className="text-[15px] font-semibold">FlagPilot</span></div>
         <h1 className="text-lg font-semibold">{mode === "signin" ? "Sign in to your live workspace" : "Create your account"}</h1>
         <p className="mt-1 text-[13px] text-muted">Live mode reads your flags, rollouts and incidents from the FlagPilot backend and Flagsmith.</p>

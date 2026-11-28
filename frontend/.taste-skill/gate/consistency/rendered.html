@@ -1,0 +1,365 @@
+<!doctype html>
+<html lang="en" data-type="software" data-radius="sharp" data-buttons="arrow" data-motion="" class="m-enter mo-js m-enter-done mo-safe" data-tone="dark" data-moments-ready="1" data-ready="1"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>FlagPilot: rollback approvals for Flagsmith feature rollouts</title>
+<meta name="description" content="FlagPilot watches each Flagsmith rollout stage, opens an incident when a fixed threshold is crossed and prepares a rollback that runs only after a person approves it.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="FlagPilot: rollback approvals for Flagsmith feature rollouts">
+<meta property="og:description" content="Threshold detection, a prepared rollback and human approval for every Flagsmith rollout.">
+<meta property="og:image" content="share.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#0a0d14">
+<!-- <link rel="canonical" href="https://[the client's domain]/"> -->
+<meta name="site-kind" content="software">
+<meta name="page-type" content="software">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400..700&amp;family=DM+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/system.css">
+<link rel="stylesheet" href="assets/ui/cards.css">
+<link rel="stylesheet" href="assets/motion/motion.css">
+<link rel="stylesheet" href="assets/backgrounds/backgrounds.css">
+<link rel="stylesheet" href="assets/layout/layout.css">
+<link rel="stylesheet" href="assets/icons/icon.css">
+<style>
+:root {
+  --p-bg: #0a0d14; --p-surface: #131824; --p-ink: #e9edf3; --p-muted: #8891a1;
+  --p-accent: #5ab9fc; --p-accent-ink: #0a0d14; --p-action: #5ab9fc; --p-action-ink: #0a0d14;
+  --p-inv-bg: #e9edf3; --p-inv-surface: #d7dbe1; --p-inv-ink: #0a0d14; --p-inv-muted: #54575f;
+  --p-inv-accent: #0a0d14; --p-inv-accent-ink: #e9edf3; --p-inv-action: #0a0d14; --p-inv-action-ink: #e9edf3;
+  --font-display: "Figtree", system-ui, sans-serif;
+  --font-text: "Figtree", system-ui, sans-serif;
+  --font-mono: "DM Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --display-weight: 500;
+  --display-tracking: -0.025em;
+  --display-tracking-xl: -0.035em;
+}
+</style>
+<link rel="stylesheet" href="assets/ui/base.css">
+<link rel="stylesheet" href="assets/ui/window/fragment.css">
+<style>
+/* the product's own screens, drawn as live HTML in the kit's .ui tokens */
+.ui { --fx-bg: #11161f; --fx-surface: #171d29; --fx-ink: #e9edf3; --fx-muted: #8891a1; --fx-accent: #5ab9fc; --fx-accent-ink: #0a0d14; --ui-font: var(--font-text); --ui-mono: var(--font-mono); --ui-radius: 6px; }
+.app.ui { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); margin-top: var(--s-7); background: var(--u-bg); border: 1px solid var(--u-border); border-radius: var(--u-r); box-shadow: var(--u-shadow); }
+.app > .app__pane { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
+.app > .app__pane + .app__pane { border-left: 1px solid var(--u-line); }
+.app > .app__pane > .ui-panel { width: 100%; border: 0; border-radius: 0; box-shadow: none; }
+.app > .app__pane::after { content: ""; position: absolute; inset: auto 0 0 0; height: 64px; background: linear-gradient(transparent, var(--u-bg)); pointer-events: none; }
+@media (min-width: 1024px) and (max-width: 1279px) { .app.ui { grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); } }
+@media (max-width: 1023px) {
+  .app.ui { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .app > .app__pane--list { max-height: 252px; }
+  .app > .app__pane--list::after { display: none; }
+  .app .ui-win__side { display: none; }
+  .app .ui-win__body { grid-template-columns: minmax(0, 1fr); }
+  .app > .app__pane + .app__pane { border-left: 0; border-top: 1px solid var(--u-line); }
+}
+@media (max-width: 639px) {
+  .app.ui { grid-template-rows: minmax(0, 1fr); }
+  .app > .app__pane--list { display: none; }
+  .app > .app__pane + .app__pane { border-top: 0; }
+}
+.ui-win__st.is-bad { color: #f87171; background: color-mix(in oklab, #ef4444 14%, transparent); }
+
+/* the approval pane */
+.rb { padding: 20px 24px; font: 13px/1.5 var(--ui-font); color: var(--u-ink); }
+.rb__top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.rb__chip { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 8px; border-radius: 4px; font-size: 12px; font-weight: 500; border: 1px solid var(--u-line-2); color: var(--u-muted); }
+.rb__chip--sev { color: #f87171; border-color: color-mix(in oklab, #ef4444 40%, transparent); font-family: var(--ui-mono); }
+.rb__chip--wait { color: #fbbf24; border-color: color-mix(in oklab, #f59e0b 40%, transparent); }
+.rb__chip--wait::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; animation: rb-pulse 1.8s ease-in-out infinite; }
+@keyframes rb-pulse { 50% { opacity: .35; } }
+.rb h3 { margin: 12px 0 2px; font-size: 18px; font-weight: 600; letter-spacing: -0.01em; }
+.rb__sub { color: var(--u-muted); margin: 0; }
+.rb__life { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin: 18px 0 16px; }
+.rb__life span { display: block; padding-top: 8px; border-top: 3px solid var(--u-line-2); font-size: 12px; color: var(--u-muted); }
+.rb__life span.is-now { border-color: #f59e0b; color: var(--u-ink); font-weight: 500; }
+.rb__exp { display: grid; grid-template-columns: 1fr auto 1fr; gap: 12px; align-items: center; }
+.rb__box { border: 1px solid var(--u-line-2); border-radius: 6px; padding: 12px; background: var(--u-fill); }
+.rb__box small { display: block; color: var(--u-muted); font-size: 12px; }
+.rb__box b { display: block; font: 500 28px/1.2 var(--ui-mono); margin-top: 4px; }
+.rb__box i { display: block; height: 4px; margin-top: 8px; border-radius: 2px; background: var(--u-line-2); overflow: hidden; }
+.rb__box i::after { content: ""; display: block; height: 100%; width: var(--w); background: var(--c); }
+.rb__arrow { color: var(--u-muted); }
+.rb dl { display: grid; grid-template-columns: 132px 1fr; margin: 16px 0 0; border: 1px solid var(--u-line); border-radius: 6px; }
+.rb dt, .rb dd { margin: 0; padding: 9px 12px; border-top: 1px solid var(--u-line); }
+.rb dt { color: var(--u-muted); }
+.rb dt:first-of-type, .rb dd:first-of-type { border-top: 0; }
+.rb code { font: 12px var(--ui-mono); color: var(--u-muted); }
+.rb__red { color: #f87171; font-family: var(--ui-mono); }
+.rb__lock { margin-top: 14px; padding: 10px 12px; border-radius: 6px; border: 1px solid color-mix(in oklab, #f59e0b 35%, transparent); background: color-mix(in oklab, #f59e0b 7%, transparent); }
+.rb__lock b { display: block; font-weight: 600; }
+.rb__lock span { color: var(--u-muted); }
+.rb__btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.rb__btn { display: inline-flex; align-items: center; height: 34px; padding: 0 14px; border-radius: 6px; font-weight: 500; border: 1px solid var(--u-line-2); background: var(--u-fill-2); }
+.rb__btn--go { background: #ef4444; border-color: #ef4444; color: #fff; }
+
+/* the hero's picture: the proposal as it arrives */
+.hero__media.prop { display: grid; align-content: center; }
+.prop .rb { border: 1px solid var(--u-border); border-radius: var(--u-r); background: var(--u-bg); box-shadow: var(--u-shadow); }
+
+/* step panels */
+#how .panel { --p-h: 300px; }
+.mini { padding: 18px; font: 13px/1.5 var(--ui-font); color: var(--u-ink); border: 1px solid var(--u-border); border-radius: var(--u-r); background: var(--u-bg); box-shadow: var(--u-shadow); }
+.mini__row { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--u-line); }
+.mini__row:first-of-type { border-top: 0; }
+.mini__row span:last-child { font-family: var(--ui-mono); }
+.mini__head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-weight: 600; }
+.mini__dot { width: 8px; height: 8px; border-radius: 50%; }
+.mini__bar { height: 4px; border-radius: 2px; background: var(--u-line-2); margin: 6px 0 2px; overflow: hidden; }
+.mini__bar i { display: block; height: 100%; }
+.mini__step { display: flex; gap: 10px; align-items: flex-start; padding: 6px 0; }
+.mini__tick { flex: none; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; border: 1px solid color-mix(in oklab, #22c55e 50%, transparent); color: #22c55e; font-size: 11px; }
+.audit { margin-top: var(--s-6); }
+@media (max-width: 639px) { .app .rb dl, .app .rb__lock, .app .rb__life { display: none; } }
+.mini__step small { display: block; color: var(--u-muted); font-size: 12px; }
+</style>
+<link rel="modulepreload" href="assets/moments/word-highlight/moment.js">
+<script>document.documentElement.classList.add('m-enter');setTimeout(()=>document.documentElement.classList.add('m-enter-done'),700)</script>
+<link rel="stylesheet" href="http://127.0.0.1:5200/assets/moments/word-highlight/moment.css"></head>
+<body>
+<!-- plan line 1: software (a developer tool: deployment safety for Flagsmith feature flags).
+     plan line 2: hero split, palette blue-black-cornflower (the dealt dark devtool palette: a near-black
+     console ground with one sky-blue signal colour, the way an on-call screen reads at night; taken over
+     stone-blueprint because the brief pins a dark interface), type figtree, radius sharp, nav-mega,
+     footer-columns, close-type, rhythm surface-pairs, buttons arrow, mark wordmark, moment word-highlight. -->
+<header class="nav" data-m-nav="1">
+  <div class="wrap nav__bar">
+    <a class="skip-link" href="#top">Skip to content</a>
+    <a class="nav__logo" href="#top">FlagPilot</a>
+    <nav class="nav__links" aria-label="Main">
+      <div class="nav__item">
+        <a class="nav__link" href="#product">Product <svg class="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"></path></svg></a><button class="nav__expand" type="button" aria-label="Show Product links" aria-expanded="false"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path></svg></button>
+        <div class="nav__menu">
+          <div class="wrap grid">
+            <div class="menu-col span-3"><p class="t-label">Watch</p><a href="#how">Rollout stages<span>10, 25, 50 and 100%</span></a><a href="#how">Threshold rules<span>Errors, latency, checkouts</span></a></div>
+            <div class="menu-col span-3"><p class="t-label">Act</p><a href="#product">Rollback approval<span>One click, one person</span></a><a href="#how">Verification<span>200 identities sampled</span></a></div>
+          </div>
+        </div>
+      </div>
+      <div class="nav__item"><a class="nav__link" href="#how">Workflow</a></div>
+      <div class="nav__item"><a class="nav__link" href="#safety">Safety</a></div>
+      <div class="nav__item"><a class="nav__link" href="#questions">Questions</a></div>
+    </nav>
+    <div class="nav__actions">
+      <a class="nav__link" href="/login">Sign in</a>
+      <a class="btn btn--primary" href="/app">Open the sandbox</a>
+    </div>
+    <button class="nav__toggle" type="button" aria-expanded="false" aria-label="Menu"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 5h14M2 13h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"></path></svg></button>
+  </div>
+</header>
+
+<main id="top">
+  <section class="hero hero--split is-still is-entered" data-enter="" aria-labelledby="hero-h">
+    <div class="wrap"><div class="hero-text grid hero__grid">
+      <div class="hero__text span-5">
+        <h1 id="hero-h">Rollback approvals for Flagsmith feature rollouts</h1>
+        <p class="hero__lead">FlagPilot watches every rollout stage in Flagsmith. When an error rate crosses its fixed threshold, it prepares a rollback to 0% that runs only after a person approves it.</p>
+        <div class="btn-row"><a class="btn btn--primary" href="/app">Open the sandbox</a><a class="btn btn--secondary" href="#how">See the workflow</a></div>
+        <p class="hero__proof muted">Checkout failures above 10% open an incident.</p>
+      </div>
+      <div class="hero__media prop span-6 start-7">
+        <div class="ui" role="img" aria-label="A rollback proposal for New Checkout: exposure 25% to 0%, awaiting approval">
+          <div class="rb">
+            <div class="rb__top"><span class="rb__chip rb__chip--sev">SEV1</span><span class="rb__chip rb__chip--wait">Awaiting approval</span><span class="rb__chip">INC-1042</span></div>
+            <h3>Roll back New Checkout</h3>
+            <p class="rb__sub">Checkout failure rate 13.4%, threshold 10%</p>
+            <div class="rb__life"><span class="is-now">Proposed</span><span>Approved</span><span>Executing</span><span>Completed</span></div>
+            <div class="rb__exp">
+              <div class="rb__box"><small>Current exposure</small><b style="color:#f87171">25%</b><i style="--w:25%;--c:#ef4444"></i></div>
+              <span class="rb__arrow" aria-hidden="true">→</span>
+              <div class="rb__box"><small>Proposed exposure</small><b>0%</b><i style="--w:0%;--c:#22c55e"></i></div>
+            </div>
+            <div class="rb__btns"><span class="rb__btn">Reject proposal</span><span class="rb__btn rb__btn--go">Approve &amp; roll back</span></div>
+          </div>
+        </div>
+      </div>
+    </div></div>
+  </section>
+
+  <section class="section" id="product" aria-labelledby="product-h">
+    <div class="wrap">
+      <div class="grid">
+        <h2 class="span-5" id="product-h">The approval screen. <span class="muted">Every rollback waits here.</span></h2>
+        <p class="span-6 start-7 t-lead">Each incident arrives with one prepared change, the reason in numbers and Flagsmith named as the executor. Nothing reaches production until someone presses approve. <a class="link" href="/app">Try it on Demo Shop</a></p>
+      </div>
+      <div class="ui app fill" role="img" aria-label="FlagPilot rollouts list beside an open rollback proposal for New Checkout" data-ui-pause-host="">
+        <div class="app__pane app__pane--list">
+          <div class="ui ui-panel ui-win" data-ui="window" data-open="Healthy" data-work="Watching" data-done="Complete" data-ui-still="">
+            <div class="ui-win__bar">
+              <span class="ui-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+              <span class="ui-win__crumb">Demo Shop <i>/</i> <b>Rollouts</b></span>
+              <span class="ui-spacer"></span>
+            </div>
+            <div class="ui-win__body">
+              <nav class="ui-win__side" aria-hidden="true">
+                <span class="ui-win__nav">Overview</span>
+                <span class="ui-win__nav is-on">Rollouts<em>9</em></span>
+                <span class="ui-win__nav">Incidents<em>1</em></span>
+                <span class="ui-win__nav">Activity</span>
+                <span class="ui-win__nav">Settings</span>
+              </nav>
+              <div class="ui-win__main">
+                <div class="ui-win__cols" aria-hidden="true"><span>Feature</span><span>Flag and exposure</span><span>Status</span><span>Age</span></div>
+                <ul class="ui-win__rows">
+                  <li class="ui-win__row"><span class="ui-avatar" data-tone="2">NC</span><span class="ui-win__who">New Checkout</span><span class="ui-win__sub">new_checkout · 25%</span><span class="ui-win__st is-bad">Incident</span><span class="ui-win__age">now</span></li>
+                  <li class="ui-win__row"><span class="ui-avatar" data-tone="1">SR</span><span class="ui-win__who">Search ranking v2</span><span class="ui-win__sub">search_v2 · 50%</span><span class="ui-win__st">Healthy</span><span class="ui-win__age">2h</span></li>
+                  <li class="ui-win__row"><span class="ui-avatar" data-tone="3">ES</span><span class="ui-win__who">Express shipping</span><span class="ui-win__sub">express_shipping · 10%</span><span class="ui-win__st">Healthy</span><span class="ui-win__age">14m</span></li>
+                  <li class="ui-win__row"><span class="ui-avatar" data-tone="4">RR</span><span class="ui-win__who">Recommendations rail</span><span class="ui-win__sub">recommendations_rail · 0%</span><span class="ui-win__st is-you">Prepared</span><span class="ui-win__age">5m</span></li>
+                  <li class="ui-win__row"><span class="ui-avatar" data-tone="5">SC</span><span class="ui-win__who">Saved carts</span><span class="ui-win__sub">saved_carts · 100%</span><span class="ui-win__st is-done">Complete</span><span class="ui-win__age">3d</span></li>
+                  <li class="ui-win__row"><span class="ui-avatar" data-tone="1">GC</span><span class="ui-win__who">Gift cards</span><span class="ui-win__sub">gift_cards · 50%</span><span class="ui-win__st">Healthy</span><span class="ui-win__age">1d</span></li>
+                  <li class="ui-win__row"><span class="ui-avatar" data-tone="3">PS</span><span class="ui-win__who">Product sizing</span><span class="ui-win__sub">size_guide_v3 · 25%</span><span class="ui-win__st">Healthy</span><span class="ui-win__age">6h</span></li>
+                  <li class="ui-win__row"><span class="ui-avatar" data-tone="2">OT</span><span class="ui-win__who">Order tracking</span><span class="ui-win__sub">order_tracking_map · 10%</span><span class="ui-win__st">Healthy</span><span class="ui-win__age">9h</span></li>
+                  <li class="ui-win__row"><span class="ui-avatar" data-tone="4">WL</span><span class="ui-win__who">Wishlists</span><span class="ui-win__sub">wishlists · 100%</span><span class="ui-win__st is-done">Complete</span><span class="ui-win__age">5d</span></li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="app__pane app__pane--open">
+          <div class="rb">
+            <div class="rb__top"><span class="rb__chip rb__chip--sev">SEV1</span><span class="rb__chip rb__chip--wait">Awaiting approval</span></div>
+            <h3>Roll back New Checkout</h3>
+            <p class="rb__sub">Change the exposure of New Checkout in production from 25% to 0%.</p>
+            <div class="rb__life"><span class="is-now">Proposed</span><span>Approved</span><span>Executing</span><span>Completed</span></div>
+            <div class="rb__exp">
+              <div class="rb__box"><small>Current exposure</small><b style="color:#f87171">25%</b><i style="--w:25%;--c:#ef4444"></i></div>
+              <span class="rb__arrow" aria-hidden="true">→</span>
+              <div class="rb__box"><small>Proposed exposure</small><b>0%</b><i style="--w:0%;--c:#22c55e"></i></div>
+            </div>
+            <dl>
+              <dt>Feature</dt><dd>New Checkout <code>new_checkout</code></dd>
+              <dt>Application</dt><dd>Demo Shop</dd>
+              <dt>Reason</dt><dd>Checkout failure rate reached <span class="rb__red">13.4%</span>, above the threshold of 10%.</dd>
+              <dt>Incident</dt><dd><code>INC-1042</code></dd>
+              <dt>Executes via</dt><dd>Flagsmith</dd>
+            </dl>
+            <div class="rb__lock"><b>No production change has been made.</b><span>Rejecting leaves exposure at 25%.</span></div>
+            <div class="rb__btns"><span class="rb__btn">Reject proposal</span><span class="rb__btn rb__btn--go">Approve &amp; roll back</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="how" aria-labelledby="how-h">
+    <div class="wrap">
+      <div class="section-head">
+        <h2 id="how-h">From breach to rollback in 3 steps</h2>
+      </div>
+      <div class="grid">
+        <article class="card card--row card--open span-4">
+          <span class="step-num">1</span>
+          <h3>FlagPilot opens the incident</h3>
+          <p>Fixed thresholds on the users exposed to the feature, checked over a rolling window.</p>
+          <div class="panel"><div class="stage stage--fade-b"><div class="at-rise fit" style="--fit-max:340px;--ax:max(20px, 50% - 170px);--ay:32px;--ay-sm:16px">
+            <div class="ui mini" role="img" aria-label="Detection rules with their thresholds">
+              <div class="mini__head"><span class="mini__dot" style="background:#ef4444"></span>Rules for new_checkout</div>
+              <div class="mini__row"><span>Checkout failures</span><span style="color:#f87171">13.4% / 10%</span></div>
+              <div class="mini__row"><span>Error rate</span><span>0.6% / 5%</span></div>
+              <div class="mini__row"><span>p95 latency</span><span>290 / 800 ms</span></div>
+              <div class="mini__row"><span>Minimum sample</span><span>200 requests</span></div>
+            </div>
+          </div></div></div>
+        </article>
+        <article class="card card--row card--open span-4">
+          <span class="step-num">2</span>
+          <h3>One person approves the rollback</h3>
+          <p>One prepared change, 25% to 0%, with the reason and the incident beside it.</p>
+          <div class="panel"><div class="stage stage--fade-b"><div class="at-rise fit" style="--fit-max:340px;--ax:max(20px, 50% - 170px);--ay:32px;--ay-sm:16px">
+            <div class="ui mini" role="img" aria-label="An approval record">
+              <div class="mini__head"><span class="mini__dot" style="background:#f59e0b"></span>INC-1042 decision</div>
+              <div class="mini__row"><span>Proposed by</span><span>Detection rules</span></div>
+              <div class="mini__row"><span>Change</span><span>25% → 0%</span></div>
+              <div class="mini__row"><span>Approved by</span><span>On-call engineer</span></div>
+              <div class="mini__row"><span>Approved at</span><span>14:02:11</span></div>
+            </div>
+          </div></div></div>
+        </article>
+        <article class="card card--row card--open span-4">
+          <span class="step-num">3</span>
+          <h3>Flagsmith confirms 0% exposure</h3>
+          <p>FlagPilot samples 200 identities against Flagsmith and confirms none still get the feature.</p>
+          <div class="panel"><div class="stage stage--fade-b"><div class="at-rise fit" style="--fit-max:340px;--ax:max(20px, 50% - 170px);--ay:32px;--ay-sm:16px">
+            <div class="ui mini" role="img" aria-label="Execution steps, all complete">
+              <div class="mini__step"><span class="mini__tick">✓</span><span>Flagsmith updated<small>new_checkout disabled in production</small></span></div>
+              <div class="mini__step"><span class="mini__tick">✓</span><span>Exposure verified<small>0 of 200 identities on</small></span></div>
+              <div class="mini__step"><span class="mini__tick">✓</span><span>Incident mitigated<small>logged to the audit trail</small></span></div>
+            </div>
+          </div></div></div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- word-highlight: one statement of 12 to 40 words in its own section, one strong word in <strong> -->
+  <section class="section statement mo-wh" id="safety" data-moment="word-highlight" aria-label="Safety" data-moment-mounted="1">
+    <div class="wrap">
+      <p class="t-label">Safety</p>
+      <p class="mo-wh__text" aria-label="FlagPilot never changes production on its own. A fixed threshold opens the incident, one rollback is prepared, and a person approves it before Flagsmith receives anything."><span class="mo-w is-on" aria-hidden="true"><span class="mo-i">FlagPilot</span></span> <span class="mo-w is-on" aria-hidden="true"><span class="mo-i">never</span></span> <span class="mo-w is-on" aria-hidden="true"><span class="mo-i">changes</span></span> <span class="mo-w is-on" aria-hidden="true"><span class="mo-i">production</span></span> <span class="mo-w is-on" aria-hidden="true"><span class="mo-i">on</span></span> <span class="mo-w is-on" aria-hidden="true"><span class="mo-i">its</span></span> <span class="mo-w is-on" aria-hidden="true"><span class="mo-i">own.</span></span> <span class="mo-w is-on" aria-hidden="true"><span class="mo-i">A</span></span> <span class="mo-w is-on" aria-hidden="true"><span class="mo-i">fixed</span></span> <span class="mo-w is-on" aria-hidden="true"><span class="mo-i">threshold</span></span> <span class="mo-w is-on" aria-hidden="true"><span class="mo-i">opens</span></span> <span class="mo-w is-on" aria-hidden="true"><span class="mo-i">the</span></span> <span class="mo-w is-on" aria-hidden="true"><span class="mo-i">incident,</span></span> <span class="mo-w is-on" aria-hidden="true"><span class="mo-i">one</span></span> <span class="mo-w is-on" aria-hidden="true"><span class="mo-i">rollback</span></span> <span class="mo-w is-on" aria-hidden="true"><span class="mo-i">is</span></span> <span class="mo-w is-on" aria-hidden="true"><span class="mo-i">prepared,</span></span> <span class="mo-w is-on" aria-hidden="true"><span class="mo-i">and</span></span> <strong><span class="mo-w is-on" aria-hidden="true"><span class="mo-i">a</span></span> <span class="mo-w is-on" aria-hidden="true"><span class="mo-i">person</span></span></strong> <span class="mo-w is-on" aria-hidden="true"><span class="mo-i">approves</span></span> <span class="mo-w is-on" aria-hidden="true"><span class="mo-i">it</span></span> <span class="mo-w is-on" aria-hidden="true"><span class="mo-i">before</span></span> <span class="mo-w is-on" aria-hidden="true"><span class="mo-i">Flagsmith</span></span> <span class="mo-w is-on" aria-hidden="true"><span class="mo-i">receives</span></span> <span class="mo-w is-on" aria-hidden="true"><span class="mo-i">anything.</span></span></p>
+    </div>
+  </section>
+
+  <section class="section" id="questions" aria-labelledby="questions-h">
+    <div class="wrap grid">
+      <div class="span-5 stack-4">
+        <h2 id="questions-h">Questions</h2>
+        <p class="muted">What teams ask before they try the sandbox.</p>
+        <p><a class="link" href="/login">Sign in to a live workspace</a></p>
+        <div class="ui mini audit" role="img" aria-label="The audit trail for incident INC-1042">
+          <div class="mini__head"><span class="mini__dot" style="background:#5ab9fc"></span>Audit trail, INC-1042</div>
+          <div class="mini__row"><span>14:01:58 Incident detected</span><span>rules</span></div>
+          <div class="mini__row"><span>14:01:58 Rollback prepared</span><span>FlagPilot</span></div>
+          <div class="mini__row"><span>14:02:11 Approval granted</span><span>human</span></div>
+          <div class="mini__row"><span>14:02:12 Flagsmith updated</span><span>Flagsmith</span></div>
+          <div class="mini__row"><span>14:02:14 Exposure verified</span><span>0 / 200</span></div>
+        </div>
+      </div>
+      <div class="faq span-6 start-7">
+        <div class="faq__item"><h3>Does FlagPilot use AI to decide?</h3><p>No. Incidents open when a metric stays above a fixed threshold. No model or prediction is involved.</p></div>
+        <div class="faq__item"><h3>Can it roll back without me?</h3><p>No. Every rollback and every rollout stage waits for a person to approve it in the dashboard.</p></div>
+        <div class="faq__item"><h3>Is the Demo Shop traffic real?</h3><p>No. Its traffic is generated in your browser and labelled simulated. Flagsmith is not called in the sandbox.</p></div>
+        <div class="faq__item"><h3>Where are my Flagsmith credentials?</h3><p>On the FlagPilot backend only. The browser never receives the management token.</p></div>
+        <div class="faq__item"><h3>Which metrics can open an incident?</h3><p>Error rate, checkout failure rate and p95 latency, each with its own threshold and a minimum sample size.</p></div>
+        <div class="faq__item"><h3>What if the Flagsmith change fails?</h3><p>The step shows as failed with the error, and the incident is not marked mitigated.</p></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="footer closing" id="contact" aria-labelledby="close-h">
+  <div class="wrap">
+    <div class="closing__cta close--type">
+      <div class="section-head">
+        <h2 id="close-h">Trigger an incident on Demo Shop</h2>
+        <p class="t-small muted">The sandbox runs in your browser. No account needed.</p>
+      </div>
+      <a class="btn btn--primary btn--xl btn--wide" href="/app">Open the sandbox<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"></path><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"></path></svg></a>
+    </div>
+    <div class="closing__links">
+      <div class="grid">
+        <div class="span-4 stack-4">
+          <a class="nav__logo" href="#top">FlagPilot</a>
+          <p class="footer__lede">Safe rollbacks for Flagsmith rollouts.</p>
+        </div>
+        <div class="span-2 footer__col"><h3>Product</h3><ul><li><a href="#product">Approval screen</a></li><li><a href="#how">Detection</a></li></ul></div>
+        <div class="span-2 footer__col"><h3>Workflow</h3><ul><li><a href="#how">Three steps</a></li><li><a href="#how">Verification</a></li></ul></div>
+        <div class="span-2 footer__col"><h3>Safety</h3><ul><li><a href="#safety">Human approval</a></li><li><a href="#questions">Credentials</a></li></ul></div>
+        <div class="span-2 footer__col"><h3>Questions</h3><ul><li><a href="#questions">FAQ</a></li><li><a href="#contact">Contact</a></li></ul></div>
+      </div>
+      <div class="footer__legal">
+        <span>© 2026 FlagPilot. Built for the Flagsmith hackathon.</span>
+        <div class="socials"></div>
+      </div>
+    </div>
+  </div>
+</footer>
+
+<script type="module" src="assets/system.js"></script>
+<script type="module" src="assets/motion/motion.js"></script>
+<script type="module" src="assets/layout/layout.js"></script>
+
+
+</body></html>

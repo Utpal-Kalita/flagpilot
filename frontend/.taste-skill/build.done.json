@@ -1,0 +1,11 @@
+{
+ "page": "public/index.html",
+ "dir": "/home/sandbox/flagpilot/frontend",
+ "kind": "software",
+ "start": "2026-11-26T15:43:18.936Z",
+ "by": "start.mjs",
+ "url": null,
+ "root": "public",
+ "category": "rollback approvals for Flagsmith feature rollouts",
+ "primary": "Open the sandbox"
+}

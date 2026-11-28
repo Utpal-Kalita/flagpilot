@@ -47,9 +47,9 @@ export function ProposalCard({ inc }: { inc: Incident }) {
           {inc.approvedBy && <><dt className="text-muted">{inc.status === "rejected" ? "Rejected by" : "Approved by"}</dt><dd>{inc.approvedBy}</dd></>}
         </dl>
         {waiting ? (
-          <ButtonLink href={`/incidents/${inc.id}/rollback`} variant="primary" size="lg" className="w-full">Review rollback <ArrowRight /></ButtonLink>
+          <ButtonLink href={`/app/incidents/${inc.id}/rollback`} variant="primary" size="lg" className="w-full">Review rollback <ArrowRight /></ButtonLink>
         ) : (
-          <ButtonLink href={`/incidents/${inc.id}/rollback`} size="lg" className="w-full">View execution record</ButtonLink>
+          <ButtonLink href={`/app/incidents/${inc.id}/rollback`} size="lg" className="w-full">View execution record</ButtonLink>
         )}
         {waiting && <p className="text-center text-2xs text-faint">No change is made until a person approves.</p>}
       </div>
@@ -115,7 +115,7 @@ export function IncidentNotFound() {
     <Panel className="px-6 py-12 text-center">
       <p className="text-sm font-medium">Incident not found</p>
       <p className="mt-1 text-xs text-muted">The sandbox resets when the page reloads. Live incidents may belong to another workspace.</p>
-      <Link href="/incidents" className="mt-4 inline-block text-xs text-accent hover:underline">Back to incidents</Link>
+      <Link href="/app/incidents" className="mt-4 inline-block text-xs text-accent hover:underline">Back to incidents</Link>
     </Panel>
   );
 }

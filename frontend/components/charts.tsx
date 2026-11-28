@@ -20,7 +20,7 @@ const axis: Record<Key, (v: number) => string> = {
 };
 
 export function MetricChart({
-  data, dataKey, color = "#818cf8", threshold, height = 180, label, incidentAt,
+  data, dataKey, color = "#7aa2f7", threshold, height = 180, label, incidentAt,
 }: {
   data: MetricPoint[]; dataKey: Key; color?: string; threshold?: number; height?: number; label: string; incidentAt?: number;
 }) {
@@ -36,11 +36,11 @@ export function MetricChart({
               <stop offset="100%" stopColor={color} stopOpacity={0} />
             </linearGradient>
           </defs>
-          <CartesianGrid stroke="#1c2330" vertical={false} />
-          <XAxis dataKey="t" tickFormatter={(t) => clock(t).slice(0, 5)} stroke="#6b7789" fontSize={10} tickLine={false} axisLine={false} minTickGap={48} />
-          <YAxis tickFormatter={axis[dataKey]} stroke="#6b7789" fontSize={10} tickLine={false} axisLine={false} width={44} domain={[0, max * 1.08]} />
+          <CartesianGrid stroke="#202026" vertical={false} />
+          <XAxis dataKey="t" tickFormatter={(t) => clock(t).slice(0, 5)} stroke="#6c6c76" fontSize={10} tickLine={false} axisLine={false} minTickGap={48} />
+          <YAxis tickFormatter={axis[dataKey]} stroke="#6c6c76" fontSize={10} tickLine={false} axisLine={false} width={44} domain={[0, max * 1.08]} />
           <Tooltip
-            cursor={{ stroke: "#323b4b" }}
+            cursor={{ stroke: "#3a3a43" }}
             isAnimationActive={false}
             content={({ active, payload }) => {
               if (!active || !payload?.length) return null;

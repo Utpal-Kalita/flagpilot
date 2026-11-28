@@ -1,13 +1,25 @@
 {
   "palettes": [
-    "soot-pale-lime"
+    "soot-pale-lime",
+    "blue-black-cornflower"
   ],
   "types": [
-    "geist"
+    "geist",
+    "figtree"
   ],
   "dealt": [
     "geist",
     "mona",
-    "gabarito"
+    "gabarito",
+    "figtree",
+    "funnel",
+    "urbanist"
+  ],
+  "moments": [
+    {
+      "id": "word-highlight",
+      "at": "2026-11-28T23:12:53.364Z",
+      "seed": "d2793f15"
+    }
   ]
 }

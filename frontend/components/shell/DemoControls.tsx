@@ -65,7 +65,7 @@ export function DemoControls({ trigger }: { trigger: React.ReactNode }) {
                           onClick={() => s.setScenario(sc.id)}
                           className={cn(
                             "flex w-full items-start gap-3 rounded-md border px-3 py-2.5 text-left transition-colors disabled:opacity-40",
-                            active ? "border-accent/50 bg-accent/[0.07]" : "border-line bg-card hover:border-[#323b4b]",
+                            active ? "border-accent/50 bg-accent/[0.07]" : "border-line bg-card hover:border-[#3a3a43]",
                           )}
                         >
                           <sc.icon className={cn("mt-0.5 size-4 shrink-0", active ? "text-accent" : sc.id === "normal" ? "text-ok" : "text-warn")} />

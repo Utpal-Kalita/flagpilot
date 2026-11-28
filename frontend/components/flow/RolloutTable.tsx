@@ -30,8 +30,8 @@ export function RolloutTable({ rollouts, apps, compact, errorThreshold }: { roll
             <tr
               key={r.id}
               tabIndex={0}
-              onClick={() => router.push(`/rollouts/${r.id}`)}
-              onKeyDown={(e) => e.key === "Enter" && router.push(`/rollouts/${r.id}`)}
+              onClick={() => router.push(`/app/rollouts/${r.id}`)}
+              onKeyDown={(e) => e.key === "Enter" && router.push(`/app/rollouts/${r.id}`)}
               className="group cursor-pointer transition-colors hover:bg-raised/50 focus-visible:bg-raised/50"
             >
               <Td>

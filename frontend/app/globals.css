@@ -1,25 +1,26 @@
 @import "tailwindcss";
-@import "@fontsource-variable/inter";
-@import "@fontsource-variable/jetbrains-mono";
+@import "@fontsource-variable/figtree";
+@import "@fontsource/dm-mono/400.css";
+@import "@fontsource/dm-mono/500.css";
 
 @theme {
-  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
+  --font-sans: "Figtree Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "DM Mono", ui-monospace, monospace;
 
-  --color-bg: #090b10;
-  --color-sidebar: #0e1118;
-  --color-card: #131823;
-  --color-raised: #191f2b;
-  --color-line: #252d3a;
-  --color-line-soft: #1c2330;
-  --color-accent: #818cf8;
-  --color-accent-strong: #6d78f0;
+  --color-bg: #0b0b0d;
+  --color-sidebar: #0f0f12;
+  --color-card: #151518;
+  --color-raised: #1c1c21;
+  --color-line: #2a2a31;
+  --color-line-soft: #202026;
+  --color-accent: #7aa2f7;
+  --color-accent-strong: #5b8def;
   --color-ok: #22c55e;
   --color-warn: #f59e0b;
   --color-bad: #ef4444;
-  --color-fg: #f1f5f9;
-  --color-muted: #94a3b8;
-  --color-faint: #6b7789;
+  --color-fg: #ededef;
+  --color-muted: #8e8e98;
+  --color-faint: #6c6c76;
   --color-sim: #f5b544;
 
   --text-2xs: 0.6875rem;
@@ -46,7 +47,7 @@ body {
   font-family: var(--font-sans);
   font-size: 14px;
   line-height: 1.5;
-  font-feature-settings: "cv11", "ss01";
+  
   -webkit-font-smoothing: antialiased;
 }
 
