@@ -46,6 +46,11 @@ async def _seed_flag_registry(feats=None):
 
 @app.on_event("startup")
 async def _startup():
+    # One Postgres connection is kept per worker thread, and the free pooler allows
+    # 15 sessions. Cap the sync-endpoint threads so a burst of telemetry queues
+    # instead of exhausting the pooler and returning 500s.
+    import anyio.to_thread
+    anyio.to_thread.current_default_thread_limiter().total_tokens = 8
     store.init()
     await _seed_flag_registry()
 
