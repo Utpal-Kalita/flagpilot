@@ -42,6 +42,8 @@ export const api = {
     req(`/api/rollouts/${pid}/allocation-check?n=${n}`, { method: "POST" }),
   simulateTraffic: (flag: string, environment: string, scenario: "normal" | "failing", count = 100) =>
     req("/api/simulate/traffic", { method: "POST", body: JSON.stringify({ flag, environment, scenario, count }) }),
+  ingestKey: (flag: string) =>
+    req("/api/ingest-key", { method: "POST", body: JSON.stringify({ flag }) }),
   incidents: () => req("/api/incidents"),
   approveRollback: (iid: number) => req(`/api/incidents/${iid}/approve-rollback`, { method: "POST" }),
   rejectRollback: (iid: number) => req(`/api/incidents/${iid}/reject`, { method: "POST" }),

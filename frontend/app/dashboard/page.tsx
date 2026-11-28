@@ -60,6 +60,18 @@ export default function Dashboard() {
   }, [refresh]);
 
   const inflight = useRef(false);
+  const DEMOSHOP = process.env.NEXT_PUBLIC_DEMOSHOP_URL || "https://flagpilot-demoshop.onrender.com";
+  // Hand a 12h, flag-bound, telemetry-write-only key to the sample app by POST form
+  // (never in a URL, history or referrer, and never shown on screen).
+  async function connectSampleApp(flag: string) {
+    const r = await api.ingestKey(flag);
+    const f = document.createElement("form");
+    f.method = "POST"; f.action = `${DEMOSHOP}/connect`; f.target = "_blank";
+    for (const [k, v] of Object.entries({ key: r.ingest_key, flag })) {
+      const i = document.createElement("input"); i.type = "hidden"; i.name = k; i.value = String(v); f.appendChild(i);
+    }
+    document.body.appendChild(f); f.submit(); f.remove();
+  }
   async function act(label: string, fn: () => Promise<unknown>) {
     if (inflight.current) return;   // synchronous guard: a double click cannot start two actions
     inflight.current = true;
@@ -226,6 +238,13 @@ export default function Dashboard() {
                       <button className="btn btn--secondary btn--sm" disabled={!!busy}
                         onClick={() => act(`approve-${p.id}`, () => api.approveStage(p.id, p.current_stage))}>
                         Approve next stage ({p.stages[p.current_stage]}%)
+                      </button>
+                    )}
+                    {!rolledBack && !flagOff && p.current_stage > 0 && (
+                      <button className="btn btn--secondary btn--sm" disabled={!!busy}
+                        title="Opens the sample app (synthetic shoppers, planted fault) wired to this flag with a private 12h telemetry-only key"
+                        onClick={() => act(`conn-${p.id}`, () => connectSampleApp(p.flag))}>
+                        Open sample app for this flag
                       </button>
                     )}
                     {!rolledBack && !flagOff && p.current_stage > 0 && (
