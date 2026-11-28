@@ -272,10 +272,14 @@ def ingest(ev: TelemetryEvent, user=Depends(auth.optional_user)):
         raise HTTPException(413, "telemetry meta too large")
     if not _rate_ok(owner, "user" if user else "public"):
         raise HTTPException(429, "telemetry rate limit exceeded")
+    if _ASYNC_INGEST:
+        # Remote free-tier Postgres costs ~0.3-0.9s per query round trip. Accept
+        # immediately and write in small batches (one connection use per batch).
+        _INGEST_Q.put((ev.flag, ev.environment, owner, ev.event, ev.meta))
+        return {"accepted": True, "queued": True, "breaches": []}
     store.add_event(ev.flag, ev.environment, ev.event, ev.meta, owner=owner)
     # Evaluate at most once per _EVAL_MIN_GAP_S per flag/owner: each evaluation costs
-    # several remote-DB queries, and detection windows are 300s, so per-event
-    # evaluation only throttled ingestion on a free-tier remote Postgres.
+    # several remote-DB queries, and detection windows are 300s.
     key = (ev.flag, ev.environment, owner)
     now = time.time()
     breaches = []
@@ -285,6 +289,44 @@ def ingest(ev: TelemetryEvent, user=Depends(auth.optional_user)):
     return {"accepted": True, "breaches": [
         {"incident_id": iid, "metric": m, "baseline": b, "observed": o} for _, m, b, o, iid in breaches
     ]}
+
+
+import queue as _queue
+import threading as _threading
+_ASYNC_INGEST = os.environ.get("FLAGPILOT_ASYNC_INGEST") == "1"
+_INGEST_Q: "_queue.Queue" = _queue.Queue(maxsize=5000)
+INGEST_STATS = {"written": 0, "failed": 0}
+
+
+def _ingest_worker():
+    while True:
+        batch = [_INGEST_Q.get()]
+        time.sleep(0.5)
+        while len(batch) < 500:
+            try:
+                batch.append(_INGEST_Q.get_nowait())
+            except _queue.Empty:
+                break
+        groups = {}
+        for flag, env, owner, event, meta in batch:
+            groups.setdefault((flag, env, owner), []).append((event, meta or {}))
+        for (flag, env, owner), evs in groups.items():
+            try:
+                store.add_events_bulk(flag, env, evs, owner=owner)
+                INGEST_STATS["written"] += len(evs)
+                detection.evaluate(flag, env, owner=owner)
+            except Exception as e:  # observable, never silent
+                INGEST_STATS["failed"] += len(evs)
+                print(f"ingest batch failed ({len(evs)} events): {type(e).__name__}", flush=True)
+
+
+if _ASYNC_INGEST:
+    _threading.Thread(target=_ingest_worker, daemon=True).start()
+
+
+@app.get("/api/ingest-stats")
+def ingest_stats():
+    return {"async": _ASYNC_INGEST, "queued": _INGEST_Q.qsize(), **INGEST_STATS}
 
 
 @app.get("/api/metrics")

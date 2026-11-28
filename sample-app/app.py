@@ -28,7 +28,7 @@ ENV_KEY = os.environ.get("FLAGSMITH_ENV_KEY", "WyrW7djq2YKPNJFqUnPcfK")
 FAIL_RATE_NEW = float(os.environ.get("FAIL_RATE_NEW", "0.15"))
 FAIL_RATE_LEGACY = float(os.environ.get("FAIL_RATE_LEGACY", "0.02"))
 
-flagsmith = Flagsmith(environment_key=ENV_KEY)
+flagsmith = Flagsmith(environment_key=ENV_KEY, api_url=os.environ.get("FLAGSMITH_API_URL", "https://api.flagsmith.com/api/v1/"))
 app = Flask(__name__)
 
 PAGE = """<!doctype html>
