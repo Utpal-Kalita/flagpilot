@@ -19,7 +19,7 @@ import requests
 API = os.environ.get("FLAGPILOT_API", "http://127.0.0.1:8000")
 _TOKEN = os.environ.get("FLAGPILOT_TOKEN")
 HEADERS = {"Authorization": f"Bearer {_TOKEN}"} if _TOKEN else {}
-FLAG = "new_checkout_experience"
+FLAG = os.environ.get("FLAGPILOT_FLAG", "new_checkout_experience")
 FEATURE_ID = int(os.environ.get("FLAGPILOT_FEATURE_ID", "305649"))
 TARGET = 10
 N = 200
