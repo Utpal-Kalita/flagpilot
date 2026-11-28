@@ -4,6 +4,14 @@ Agent-supervised feature flag rollouts on Flagsmith: deterministic incident dete
 
 Built for Toggle Wars (WeMakeDevs × Flagsmith hackathon), Track 2.
 
+## Live demo
+
+- App: https://flagpilot-web-66jj.onrender.com (sign up with any email; each account sees only its own flags, plans and incidents)
+- API health: https://flagpilot-dl2e.onrender.com/api/health
+- Hosted on Render free instances, which spin down when idle: the first request can take about 50 seconds.
+- Demo traffic is synthetic. The checkout failure in the demo is a planted fault (FAIL_RATE_NEW), not an organic outage, and detection is threshold rules, not AI.
+- DemoShop (sample-app) is run locally against the hosted API; see `sample-app/`.
+
 ## Components
 
 - `backend/` — FastAPI control plane: rollout plans with staged human approval, percentage allocation via Flagsmith segments, telemetry ingest, deterministic detection rules, incident workflow, audit log. Supabase Auth (per-user workspace isolation) and Supabase Postgres (SQLite locally).
