@@ -121,7 +121,7 @@ def connect():
     expires in 12h, and is kept in an HttpOnly cookie in this browser only."""
     key = request.form.get("key", "")
     flag = request.form.get("flag", "")
-    resp = app.make_response("", 303)
+    resp = app.make_response(("", 303))
     resp.headers["Location"] = "/"
     if key.startswith("fpk_") and flag:
         secure = request.headers.get("x-forwarded-proto", request.scheme) == "https"
