@@ -228,6 +228,13 @@ export default function Dashboard() {
                         Approve next stage ({p.stages[p.current_stage]}%)
                       </button>
                     )}
+                    {!rolledBack && !flagOff && p.current_stage > 0 && (
+                      <button className="btn btn--secondary btn--sm" disabled={!!busy}
+                        title="Adds labelled synthetic events (not a real app) so you can see detection and the approval step"
+                        onClick={() => act(`sim-${p.id}`, () => api.simulateTraffic(p.flag, p.environment, "failing", 100))}>
+                        Simulate failing traffic (synthetic)
+                      </button>
+                    )}
                     {p.current_stage > 0 && (
                       <button className="btn btn--secondary btn--sm" disabled={!!busy}
                         onClick={() => act(`alloc-${p.id}`, async () => {

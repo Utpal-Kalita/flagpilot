@@ -40,6 +40,8 @@ export const api = {
   approveStage: (pid: number, stage?: number) => req(`/api/rollouts/${pid}/approve${stage === undefined ? "" : `?expected_stage=${stage}`}`, { method: "POST" }),
   allocationCheck: (pid: number, n = 200) =>
     req(`/api/rollouts/${pid}/allocation-check?n=${n}`, { method: "POST" }),
+  simulateTraffic: (flag: string, environment: string, scenario: "normal" | "failing", count = 100) =>
+    req("/api/simulate/traffic", { method: "POST", body: JSON.stringify({ flag, environment, scenario, count }) }),
   incidents: () => req("/api/incidents"),
   approveRollback: (iid: number) => req(`/api/incidents/${iid}/approve-rollback`, { method: "POST" }),
   rejectRollback: (iid: number) => req(`/api/incidents/${iid}/reject`, { method: "POST" }),
