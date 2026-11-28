@@ -35,6 +35,7 @@ PAGE = """<!doctype html>
 <title>DemoShop</title>
 <body style="font-family:system-ui;max-width:640px;margin:40px auto">
 <h1>DemoShop</h1>
+<p style="background:#fff3cd;border:1px solid #e0c36a;padding:8px;font-size:14px"><b>Synthetic demo.</b> No real purchase, no real payment, no personal data. Checkout failures here are a planted test fault used to exercise FlagPilot rollback, not a real outage.</p>
 <p>Visitor identity: <code>{{uid}}</code></p>
 {% if checkout %}
   <h2>{{ 'New checkout experience' if new_checkout else 'Legacy checkout' }}</h2>
@@ -112,6 +113,13 @@ def telemetry(event, uid, new_checkout, extra=None):
         time.sleep(0.5 * (attempt + 1))
     TELEMETRY_STATS["dropped"] += 1
     print(f"telemetry dropped: {event}", flush=True)
+
+
+@app.route("/health")
+def health():
+    resp = app.make_response({"ok": True})
+    resp.headers["Access-Control-Allow-Origin"] = "*"   # readiness probe only, no data
+    return resp
 
 
 @app.route("/connect", methods=["POST"])

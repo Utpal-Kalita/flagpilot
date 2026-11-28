@@ -64,9 +64,23 @@ export default function Dashboard() {
   // Hand a 12h, flag-bound, telemetry-write-only key to the sample app by POST form
   // (never in a URL, history or referrer, and never shown on screen).
   async function connectSampleApp(flag: string) {
+    // Open the target window now, inside the click, so the browser allows it even if the sample app
+    // takes a minute to wake from its free-tier spin-down.
+    const w = window.open("about:blank", "fp_demoshop");
+    if (w) w.document.body.innerText = "Waking the sample app (free instance, up to about a minute)...";
+    // Bounded readiness check before the POST: only a real JSON answer from DemoShop counts, not Render's loading page.
+    let ready = false;
+    for (let i = 0; i < 20 && !ready; i++) {
+      try {
+        const hr = await fetch(`${DEMOSHOP}/health`, { cache: "no-store", signal: AbortSignal.timeout(8000) });
+        ready = hr.ok && (await hr.json()).ok === true;
+        if (!ready) await new Promise((r) => setTimeout(r, 3000));
+      } catch { await new Promise((r) => setTimeout(r, 3000)); }
+    }
+    if (!ready) { if (w) w.close(); throw new Error("The sample app did not wake up in time. Try again in a minute."); }
     const r = await api.ingestKey(flag);
     const f = document.createElement("form");
-    f.method = "POST"; f.action = `${DEMOSHOP}/connect`; f.target = "_blank";
+    f.method = "POST"; f.action = `${DEMOSHOP}/connect`; f.target = "fp_demoshop";
     for (const [k, v] of Object.entries({ key: r.ingest_key, flag })) {
       const i = document.createElement("input"); i.type = "hidden"; i.name = k; i.value = String(v); f.appendChild(i);
     }
