@@ -1,7 +1,7 @@
 "use client";
 
 import GithubPanel from "./GithubPanel";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { api } from "../../lib/api";
 import { supabase } from "../../lib/supabase";
@@ -59,11 +59,14 @@ export default function Dashboard() {
     return () => clearInterval(t);
   }, [refresh]);
 
+  const inflight = useRef(false);
   async function act(label: string, fn: () => Promise<unknown>) {
+    if (inflight.current) return;   // synchronous guard: a double click cannot start two actions
+    inflight.current = true;
     setBusy(label);
     try { await fn(); }
     catch (e) { setError(String(e)); }
-    finally { setBusy(""); }   // pending never waits on the follow-up refresh
+    finally { inflight.current = false; setBusy(""); }   // pending never waits on the follow-up refresh
     void refresh();
   }
 
@@ -221,7 +224,7 @@ export default function Dashboard() {
                     {!rolledBack && !flagOff && !complete && p.current_stage > 0 && <span className="st st--live">live · {planned}%</span>}
                     {!rolledBack && !complete && p.current_stage < p.stages.length && (
                       <button className="btn btn--secondary btn--sm" disabled={!!busy}
-                        onClick={() => act(`approve-${p.id}`, () => api.approveStage(p.id))}>
+                        onClick={() => act(`approve-${p.id}`, () => api.approveStage(p.id, p.current_stage))}>
                         Approve next stage ({p.stages[p.current_stage]}%)
                       </button>
                     )}

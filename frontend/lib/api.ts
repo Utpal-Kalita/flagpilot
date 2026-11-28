@@ -37,7 +37,7 @@ export const api = {
   plans: () => req("/api/rollouts"),
   prepareRollout: (body: { flag: string; feature_id: number; environment: string; stages: number[] }) =>
     req("/api/rollouts", { method: "POST", body: JSON.stringify(body) }),
-  approveStage: (pid: number) => req(`/api/rollouts/${pid}/approve`, { method: "POST" }),
+  approveStage: (pid: number, stage?: number) => req(`/api/rollouts/${pid}/approve${stage === undefined ? "" : `?expected_stage=${stage}`}`, { method: "POST" }),
   allocationCheck: (pid: number, n = 200) =>
     req(`/api/rollouts/${pid}/allocation-check?n=${n}`, { method: "POST" }),
   incidents: () => req("/api/incidents"),

@@ -166,6 +166,9 @@ async def prepare_rollout(body: RolloutRequest, user=Depends(auth.require_user))
         rec = store.flag_record(body.flag)
     if not rec or rec["owner"] != user["sub"]:
         raise HTTPException(404, "flag not found")
+    for ex in store.list_plans(owner=user["sub"]):
+        if ex["flag"] == body.flag and ex["environment"] == body.environment and ex["status"] in ("pending_approval", "active"):
+            return ex   # idempotent: one open plan per flag and environment
     pid = store.save_plan(body.flag, rec.get("feature_id") or body.feature_id,
                           body.environment, body.stages, owner=user["sub"])
     store.log_audit("release-agent", "rollout_prepared", {"plan": pid, "flag": body.flag, "stages": body.stages}, owner=user["sub"])
@@ -192,15 +195,32 @@ async def list_rollouts(user=Depends(auth.require_user)):
 
 
 @app.post("/api/rollouts/{pid}/approve")
-async def approve_rollout_stage(pid: int, user=Depends(auth.require_user)):
+async def approve_rollout_stage(pid: int, expected_stage: int | None = None, user=Depends(auth.require_user)):
     """Human approval advances a rollout one stage. Every stage is real: the
     Flagsmith rollout segment is set to the stage percentage and the segment
     override is enabled, so ~N% of identities actually get the flag."""
+    async with _plan_lock(pid):
+        return await _approve_stage_locked(pid, user, expected_stage)
+
+
+_PLAN_LOCKS: dict = {}
+
+
+def _plan_lock(pid):
+    import asyncio
+    return _PLAN_LOCKS.setdefault(pid, asyncio.Lock())
+
+
+async def _approve_stage_locked(pid, user, expected_stage):
     plan = store.get_plan(pid)
     if not plan or plan.get("owner") != user["sub"]:
         raise HTTPException(404, "plan not found")
     if plan["current_stage"] >= len(plan["stages"]):
         raise HTTPException(400, "rollout complete")
+    if plan["status"] == "rolled_back":
+        raise HTTPException(409, "plan was rolled back")
+    if expected_stage is not None and expected_stage != plan["current_stage"]:
+        raise HTTPException(409, "stage already advanced")
     stage_pct = plan["stages"][plan["current_stage"]]
     result = await flagsmith_client.apply_rollout_percentage(
         plan["environment"], plan["feature_id"], plan["flag"], stage_pct
