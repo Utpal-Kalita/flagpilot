@@ -88,7 +88,7 @@ def telemetry(event, uid, new_checkout, extra=None):
 @app.route("/")
 def index():
     current_uid()
-    resp = app.make_response(render_template_string(PAGE, flag=FLAG))
+    resp = app.make_response(render_template_string(PAGE, flag=FLAG, uid=g.uid))
     resp.set_cookie("demoshop_uid", g.uid)
     return resp
 
@@ -98,7 +98,7 @@ def checkout():
     uid = current_uid()
     on = flag_on(uid)
     telemetry("checkout_attempt", uid, on)
-    resp = app.make_response(render_template_string(PAGE, flag=FLAG, checkout=True, new_checkout=on))
+    resp = app.make_response(render_template_string(PAGE, flag=FLAG, uid=uid, checkout=True, new_checkout=on))
     resp.set_cookie("demoshop_uid", uid)
     return resp
 
@@ -113,7 +113,7 @@ def pay():
     telemetry("payment_failed" if failed else "payment_succeeded", uid, on,
               {"fail_rate_used": fail_rate})
     resp = app.make_response(render_template_string(
-        PAGE, flag=FLAG, result="failed" if failed else "succeeded"))
+        PAGE, flag=FLAG, uid=uid, result="failed" if failed else "succeeded"))
     resp.set_cookie("demoshop_uid", uid)
     return resp
 

@@ -25,11 +25,13 @@ def shopper(i, base):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--users", type=int, default=200)
+    ap.add_argument("--workers", type=int, default=16)
+    ap.add_argument("--start", type=int, default=0)
     ap.add_argument("--base", default="http://127.0.0.1:5000")
     args = ap.parse_args()
 
-    with cf.ThreadPoolExecutor(max_workers=16) as ex:
-        results = list(ex.map(lambda i: shopper(i, args.base), range(args.users)))
+    with cf.ThreadPoolExecutor(max_workers=args.workers) as ex:
+        results = list(ex.map(lambda i: shopper(i, args.base), range(args.start, args.start + args.users)))
 
     on = [r for r in results if r[1]]
     off = [r for r in results if not r[1]]
