@@ -292,25 +292,40 @@ _LAST_EVAL: dict = {}
 import hmac as _hmac, hashlib as _hashlib
 
 
-def _ingest_sig(sub: str) -> str:
+_INGEST_TTL_S = 12 * 3600
+
+
+def _ingest_sig(payload: str) -> str:
     secret = (os.environ.get("FLAGPILOT_SECRET_KEY") or "dev-only-secret").encode()
-    return _hmac.new(secret, b"ingest:" + sub.encode(), _hashlib.sha256).hexdigest()[:32]
+    return _hmac.new(secret, b"ingest:" + payload.encode(), _hashlib.sha256).hexdigest()[:32]
 
 
-def owner_from_ingest_key(key: str):
-    """Scoped, telemetry-only credential: it can write events for one workspace and
-    nothing else (no reads, no approvals, no Flagsmith access)."""
+def parse_ingest_key(key: str):
+    """Returns (owner, flag) for a valid, unexpired key, else None. The key is bound to
+    one owner and one flag and expires after 12 hours; it can only write telemetry."""
     try:
-        sub, sig = key.removeprefix("fpk_").rsplit(".", 1)
-    except ValueError:
+        payload, sig = key.removeprefix("fpk_").rsplit(".", 1)
+        sub, flag, exp = payload.split("|")
+        if not _hmac.compare_digest(sig, _ingest_sig(payload)) or float(exp) < time.time():
+            return None
+    except Exception:
         return None
-    return sub if sub and _hmac.compare_digest(sig, _ingest_sig(sub)) else None
+    return sub, flag
 
 
-@app.get("/api/ingest-key")
-def ingest_key(user=Depends(auth.require_user)):
-    return {"ingest_key": f"fpk_{user['sub']}.{_ingest_sig(user['sub'])}",
-            "scope": "telemetry write only, for this workspace"}
+class IngestKeyReq(BaseModel):
+    flag: str
+
+
+@app.post("/api/ingest-key")
+def ingest_key(body: IngestKeyReq, user=Depends(auth.require_user)):
+    rec = store.flag_record(body.flag)
+    if not rec or rec["owner"] != user["sub"]:
+        raise HTTPException(404, "flag not found")
+    exp = int(time.time()) + _INGEST_TTL_S
+    payload = f"{user['sub']}|{body.flag}|{exp}"
+    return {"ingest_key": f"fpk_{payload}.{_ingest_sig(payload)}", "flag": body.flag, "expires_at": exp,
+            "scope": "telemetry write only, for this flag in this workspace"}
 
 
 @app.post("/api/telemetry")
@@ -320,9 +335,10 @@ def ingest(ev: TelemetryEvent, request: Request, user=Depends(auth.optional_user
     owner = user["sub"] if user else "public"
     ik = request.headers.get("x-flagpilot-ingest-key")
     if ik and not user:
-        owner = owner_from_ingest_key(ik)
-        if not owner:
-            raise HTTPException(401, "invalid ingest key")
+        parsed = parse_ingest_key(ik)
+        if not parsed or parsed[1] != ev.flag:
+            raise HTTPException(401, "invalid, expired or wrong-flag ingest key")
+        owner = parsed[0]
     user = user or ({"sub": owner} if owner != "public" else None)
     if len(json.dumps(ev.meta, default=str)) > _MAX_META_BYTES:
         raise HTTPException(413, "telemetry meta too large")

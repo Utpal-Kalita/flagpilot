@@ -114,17 +114,25 @@ def telemetry(event, uid, new_checkout, extra=None):
     print(f"telemetry dropped: {event}", flush=True)
 
 
-@app.route("/connect")
+@app.route("/connect", methods=["POST"])
 def connect():
-    """Point this shop at a FlagPilot workspace: /connect?key=<ingest key>&flag=<flag name>.
-    The key is telemetry-write-only; it is stored only in this browser's cookies."""
-    key = request.args.get("key", "")
-    flag = request.args.get("flag", "")
-    resp = app.make_response("", 302)
+    """Point this shop at a FlagPilot workspace. POST only (the key never appears in a URL,
+    history, referrer or access log). The key is telemetry-write-only, bound to one flag,
+    expires in 12h, and is kept in an HttpOnly cookie in this browser only."""
+    key = request.form.get("key", "")
+    flag = request.form.get("flag", "")
+    resp = app.make_response("", 303)
     resp.headers["Location"] = "/"
     if key.startswith("fpk_") and flag:
-        resp.set_cookie("fp_ingest", key, httponly=True, samesite="Lax")
-        resp.set_cookie("fp_flag", flag, samesite="Lax")
+        secure = request.headers.get("x-forwarded-proto", request.scheme) == "https"
+        resp.set_cookie("fp_ingest", key, httponly=True, secure=secure, samesite="Lax", max_age=12 * 3600)
+        resp.set_cookie("fp_flag", flag, secure=secure, samesite="Lax", max_age=12 * 3600)
+    return resp
+
+
+@app.after_request
+def _no_referrer(resp):
+    resp.headers["Referrer-Policy"] = "no-referrer"
     return resp
 
 
