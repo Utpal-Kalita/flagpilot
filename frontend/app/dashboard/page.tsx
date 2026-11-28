@@ -174,7 +174,7 @@ export default function Dashboard() {
             <div className="fpanel">
               <h2>Rollout plans</h2>
               {plans.length === 0 && <p className="muted">No plans yet.</p>}
-              {plans.map((p) => {
+              {plans.filter((x) => x.status !== "superseded").map((p) => {
                 const planned = p.current_stage > 0 ? p.stages[p.current_stage - 1] : null;
                 const finalStage = p.stages[p.stages.length - 1];
                 const rolledBack = p.status === "rolled_back";
