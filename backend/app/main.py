@@ -222,9 +222,15 @@ async def _approve_stage_locked(pid, user, expected_stage):
     if expected_stage is not None and expected_stage != plan["current_stage"]:
         raise HTTPException(409, "stage already advanced")
     stage_pct = plan["stages"][plan["current_stage"]]
-    result = await flagsmith_client.apply_rollout_percentage(
-        plan["environment"], plan["feature_id"], plan["flag"], stage_pct
-    )
+    if not store.claim_stage(pid, plan["current_stage"]):
+        raise HTTPException(409, "stage already advanced")
+    try:
+        result = await flagsmith_client.apply_rollout_percentage(
+            plan["environment"], plan["feature_id"], plan["flag"], stage_pct
+        )
+    except Exception:
+        store.update_plan(pid, current_stage=plan["current_stage"])   # release the claim
+        raise
     store.update_plan(pid, current_stage=plan["current_stage"] + 1,
                       status="active" if plan["current_stage"] + 1 < len(plan["stages"]) else "complete")
     store.log_audit("human", "rollout_stage_approved",

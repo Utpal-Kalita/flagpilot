@@ -235,6 +235,12 @@ def init():
         for r in c.execute("SELECT table_name, column_name FROM information_schema.columns "
                            "WHERE table_schema='public' AND data_type='real'").fetchall():
             c.execute(f'ALTER TABLE "{r["table_name"]}" ALTER COLUMN "{r["column_name"]}" TYPE DOUBLE PRECISION')
+    try:
+        c.execute("CREATE UNIQUE INDEX IF NOT EXISTS one_open_plan ON rollout_plans(owner, flag, environment) "
+                  "WHERE status IN ('pending_approval','active')")
+    except Exception:
+        if USE_PG:
+            c.rollback()   # pre-existing duplicate open plans: keep app-level dedupe
     # Provenance token for flag-creation writes (see main.create_flag).
     if USE_PG:
         c.execute("ALTER TABLE flags_registry ADD COLUMN IF NOT EXISTS op_id TEXT")
@@ -364,6 +370,24 @@ def list_incidents(owner=""):
 
 
 def save_plan(flag, feature_id, environment, stages, owner=""):
+    """Returns the id of the single open plan for owner+flag+environment,
+    creating it only if none exists. The partial unique index makes this
+    safe under concurrent requests on any worker."""
+    try:
+        return _save_plan(flag, feature_id, environment, stages, owner)
+    except Exception:
+        c = _conn()
+        ph = "%s" if USE_PG else "?"
+        r = c.execute(f"SELECT id FROM rollout_plans WHERE owner={ph} AND flag={ph} AND environment={ph} "
+                      "AND status IN ('pending_approval','active') ORDER BY id LIMIT 1",
+                      (owner, flag, environment)).fetchone()
+        c.close()
+        if r:
+            return r["id"]
+        raise
+
+
+def _save_plan(flag, feature_id, environment, stages, owner=""):
     c = _conn()
     if USE_PG:
         row = c.execute(
@@ -380,6 +404,21 @@ def save_plan(flag, feature_id, environment, stages, owner=""):
     c.commit()
     c.close()
     return pid
+
+
+def claim_stage(pid, expected_stage):
+    """Atomic compare-and-set: advance current_stage only if it still equals
+    expected_stage and the plan is not rolled back. True only for the single
+    caller that wins, across workers and restarts (the DB decides)."""
+    c = _conn()
+    ph = "%s" if USE_PG else "?"
+    cur = c.execute(
+        f"UPDATE rollout_plans SET current_stage=current_stage+1 WHERE id={ph} AND current_stage={ph} "
+        "AND status IN ('pending_approval','active') RETURNING id", (pid, expected_stage))
+    won = len(cur.fetchall()) == 1
+    c.commit()
+    c.close()
+    return won
 
 
 def get_plan(pid):
