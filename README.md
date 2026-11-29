@@ -6,6 +6,7 @@ Built for Toggle Wars (WeMakeDevs × Flagsmith hackathon), Track 2.
 
 ## Live demo
 
+- Cloudflare Worker (live /app controls, the build shown in the demo video): https://flagpilot.roadsense-demo.workers.dev
 - App: https://flagpilot-web-66jj.onrender.com (sign up with any email; each account sees only its own flags, plans and incidents)
 - API health: https://flagpilot-dl2e.onrender.com/api/health
 - Hosted on Render free instances, which spin down when idle: the first request can take about 50 seconds.
