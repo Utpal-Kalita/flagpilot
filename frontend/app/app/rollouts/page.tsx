@@ -1,7 +1,8 @@
 "use client";
 
 import { Flag, Plug } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { api } from "@/lib/api";
 import { RolloutTable } from "@/components/flow/RolloutTable";
 import { PageHeader } from "@/components/shell/AppShell";
 import { Button, ButtonLink, Empty, Panel, Skeleton } from "@/components/ui/primitives";
@@ -18,6 +19,23 @@ const FILTERS = [
 export default function Rollouts() {
   const s = useStore();
   const [f, setF] = useState<(typeof FILTERS)[number]["id"]>("all");
+  const [flags, setFlags] = useState<{ id: number; name: string }[]>([]);
+  const [pick, setPick] = useState("");
+  const [prep, setPrep] = useState<{ busy: boolean; msg: string }>({ busy: false, msg: "" });
+  useEffect(() => {
+    if (s.simulated || s.liveStatus !== "ok") return;
+    api.flags().then((x: { id: number; name: string }[]) => { setFlags(x); setPick((p) => p || x[0]?.name || ""); }).catch(() => {});
+  }, [s.simulated, s.liveStatus]);
+  const prepare = async () => {
+    const fl = flags.find((x) => x.name === pick);
+    if (!fl) return;
+    setPrep({ busy: true, msg: "" });
+    try {
+      await api.prepareRollout({ flag: fl.name, feature_id: fl.id, environment: "development", stages: [10, 25, 50, 100] });
+      setPrep({ busy: false, msg: `Prepared a staged rollout for ${fl.name} (10, 25, 50, 100%). Nothing changes in Flagsmith until a person approves stage 1.` });
+      await s.refresh();
+    } catch (e) { setPrep({ busy: false, msg: `Could not prepare the rollout: ${e instanceof Error ? e.message : e}` }); }
+  };
   const list = s.rollouts.filter((r) =>
     f === "all" ? true : f === "active" ? r.pct > 0 : f === "attention" ? r.status === "incident" || r.status === "at_risk" : r.status === "rolled_back");
 
@@ -51,6 +69,18 @@ export default function Rollouts() {
           <RolloutTable rollouts={list} apps={s.apps} errorThreshold={s.thresholds.errorRate} />
         )}
       </Panel>
+      {!s.simulated && s.liveStatus === "ok" && flags.length > 0 && (
+        <Panel className="mt-4 p-4">
+          <p className="mb-2 text-[13px] font-medium">Prepare a staged rollout</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <select value={pick} onChange={(e) => setPick(e.target.value)} aria-label="Flag" className="h-8 rounded-md border border-line bg-card px-2 text-xs">
+              {flags.map((x) => <option key={x.id} value={x.name}>{x.name}</option>)}
+            </select>
+            <Button onClick={prepare} loading={prep.busy}>Prepare 10, 25, 50, 100% rollout</Button>
+            {prep.msg && <span className="text-xs text-muted" role="status">{prep.msg}</span>}
+          </div>
+        </Panel>
+      )}
     </>
   );
 }

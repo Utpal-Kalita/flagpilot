@@ -237,7 +237,7 @@ export default function Dashboard() {
                           Plan {complete ? `completed at ${finalStage}%` : planned !== null ? `reached ${planned}%` : "prepared"} — live flag state unverified
                         </div>
                       )}
-                      {alloc[p.id] && (
+                      {alloc[p.id] && (!(rolledBack || flagOff) || alloc[p.id].text.includes("effective 0%")) && (
                         <div className={`msg ${alloc[p.id].warn ? "msg--warn" : "msg--ok"}`}>
                           {alloc[p.id].text}
                         </div>
