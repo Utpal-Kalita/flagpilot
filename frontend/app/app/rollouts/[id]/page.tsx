@@ -3,10 +3,12 @@
 import { ArrowLeft, ArrowRight, Flag, ShieldAlert } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
+import { useState } from "react";
+import { api } from "@/lib/api";
 import { MetricChart } from "@/components/charts";
 import { PageHeader } from "@/components/shell/AppShell";
 import { EnvTag, RolloutStatusBadge } from "@/components/status";
-import { Badge, ButtonLink, Empty, Panel, PanelHeader, Term } from "@/components/ui/primitives";
+import { Badge, Button, ButtonLink, Empty, Panel, PanelHeader, Term } from "@/components/ui/primitives";
 import { GLOSSARY } from "@/lib/rules";
 import { useStore } from "@/lib/store";
 import { ago, cn, ms, pct, stamp } from "@/lib/utils";
@@ -15,6 +17,8 @@ export default function RolloutDetail() {
   const { id } = useParams<{ id: string }>();
   const s = useStore();
   const r = s.rollouts.find((x) => x.id === id);
+  const [stageBusy, setStageBusy] = useState<"" | "approve" | "verify">("");
+  const [stageMsg, setStageMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   if (!r) {
     return (
@@ -31,13 +35,37 @@ export default function RolloutDetail() {
   const pastInc = s.incidents.filter((i) => i.rolloutId === r.id);
   const reached = r.stages.filter((st) => st <= r.pct).length;
   const hasLatency = s.simulated;
+  // Live mode only: a person approves each stage, then FlagPilot reads the real exposure back from Flagsmith.
+  const livePlan = !s.simulated && r.planId !== undefined;
+  const nextStage = r.stages[reached];
+  const canApprove = livePlan && r.status !== "rolled_back" && r.status !== "complete" && r.status !== "incident" && nextStage !== undefined;
+  const approveStage = async () => {
+    if (!r.planId) return;
+    setStageBusy("approve"); setStageMsg(null);
+    try {
+      await api.approveStage(r.planId, reached);
+      setStageMsg({ ok: true, text: `Stage ${nextStage}% approved by ${s.operator}. Flagsmith now serves it. Run the allocation check to read the real exposure back.` });
+      await s.refresh();
+    } catch (e) { setStageMsg({ ok: false, text: `Could not approve the stage: ${e instanceof Error ? e.message : e}` }); }
+    finally { setStageBusy(""); }
+  };
+  const verifyAllocation = async () => {
+    if (!r.planId) return;
+    setStageBusy("verify"); setStageMsg(null);
+    try {
+      const v = await api.allocationCheck(r.planId, 200);
+      setStageMsg({ ok: true, text: `${v.on ?? "?"} of ${v.n ?? 200} synthetic identities evaluated ON in Flagsmith (${v.observed_pct ?? "?"}%, target ${v.target_pct ?? r.pct}%).` });
+      await s.refresh();
+    } catch (e) { setStageMsg({ ok: false, text: `Allocation check failed: ${e instanceof Error ? e.message : e}` }); }
+    finally { setStageBusy(""); }
+  };
 
   return (
     <>
       <Link href="/app/rollouts" className="mb-4 inline-flex items-center gap-1 text-xs text-muted hover:text-fg"><ArrowLeft className="size-3.5" />Rollouts</Link>
       <PageHeader
         title={r.name}
-        meta={<><RolloutStatusBadge status={r.status} /><EnvTag env={r.env} />{s.simulated && <Badge tone="sim">Synthetic</Badge>}</>}
+        meta={<><RolloutStatusBadge status={r.status} /><EnvTag env={r.env} /></>}
         description={r.description || undefined}
       />
 
@@ -78,6 +106,13 @@ export default function RolloutDetail() {
             ))}
           </div>
           <p className="mt-2 text-xs text-muted">Stage {reached} of {r.stages.length}. Each stage is approved by a person before Flagsmith applies it.</p>
+          {livePlan && r.status !== "rolled_back" && (
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+              {canApprove && <Button variant="primary" onClick={approveStage} loading={stageBusy === "approve"}>Approve stage {nextStage}%</Button>}
+              <Button onClick={verifyAllocation} loading={stageBusy === "verify"}>Check allocation in Flagsmith</Button>
+              {stageMsg && <span className={cn("text-xs", stageMsg.ok ? "text-muted" : "text-[#f87171]")} role="status">{stageMsg.text}</span>}
+            </div>
+          )}
         </div>
       </Panel>
 

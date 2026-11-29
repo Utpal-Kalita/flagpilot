@@ -76,7 +76,7 @@ export default function RollbackApproval() {
     <>
       <Link href={`/app/incidents/${inc.id}`} className="mb-4 inline-flex items-center gap-1 text-xs text-muted hover:text-fg"><ArrowLeft className="size-3.5" />{inc.code}</Link>
       <PageHeader
-        meta={<><SeverityBadge severity={inc.severity} /><IncidentStatusBadge status={inc.status} />{sandbox && <Badge tone="sim">Synthetic</Badge>}</>}
+        meta={<><SeverityBadge severity={inc.severity} /><IncidentStatusBadge status={inc.status} /></>}
         title={`Roll back ${inc.featureName}`}
         description={`Change the exposure of ${inc.featureName} in ${inc.env} from ${inc.fromPct}% to ${inc.toPct}%.`}
       />
@@ -89,7 +89,7 @@ export default function RollbackApproval() {
           </div>
 
           <div className="space-y-5 p-5">
-            <ExposureChange from={inc.fromPct} to={inc.toPct} large />
+            <ExposureChange from={inc.status === "mitigated" ? inc.toPct : inc.fromPct} to={inc.toPct} large fromLabel={inc.status === "rejected" ? "Exposure when proposed" : "Current exposure"} />
 
             <dl className="divide-y divide-line-soft rounded-md border border-line-soft">
               {rows.map(([k, v], i) => (
@@ -155,7 +155,7 @@ export default function RollbackApproval() {
                 <XCircle className="mt-0.5 size-5 shrink-0 text-muted" />
                 <div>
                   <p className="font-medium">Proposal rejected{inc.approvedBy && ` by ${inc.approvedBy}`}.</p>
-                  <p className="mt-0.5 text-muted">Exposure was not changed. {inc.featureName} remains at {inc.fromPct}%.</p>
+                  <p className="mt-0.5 text-muted">Rejecting this proposal did not change exposure.</p>
                 </div>
               </div>
             )}

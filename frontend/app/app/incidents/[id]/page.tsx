@@ -37,7 +37,7 @@ export default function IncidentDetail() {
     <>
       <Link href="/app/incidents" className="mb-4 inline-flex items-center gap-1 text-xs text-muted hover:text-fg"><ArrowLeft className="size-3.5" />Incidents</Link>
       <PageHeader
-        meta={<><span className="font-mono text-xs text-muted">{inc.code}</span><Term tip={GLOSSARY.severity}><SeverityBadge severity={inc.severity} /></Term><IncidentStatusBadge status={inc.status} />{inc.source === "sandbox" && <Badge tone="sim">Synthetic</Badge>}</>}
+        meta={<><span className="font-mono text-xs text-muted">{inc.code}</span><Term tip={GLOSSARY.severity}><SeverityBadge severity={inc.severity} /></Term><IncidentStatusBadge status={inc.status} /></>}
         title={`${inc.featureName}: ${inc.metricLabel.toLowerCase()} above threshold`}
         description={inc.reason}
       />

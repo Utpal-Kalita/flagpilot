@@ -80,18 +80,10 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         })}
       </nav>
 
-      <div className="m-3 rounded-md border border-line bg-card p-3">
-        <div className="flex items-center gap-2 text-xs font-medium">
-          {s.simulated ? <FlaskConical className="size-3.5 text-sim" /> : <Radio className="size-3.5 text-ok" />}
-          {s.simulated ? "Sandbox workspace" : "Live workspace"}
-        </div>
-        <p className="mt-1 text-2xs leading-4 text-faint">
-          {s.simulated ? "Demo Shop data is generated in your browser. No Flagsmith changes are made." : "Connected to the FlagPilot backend and Flagsmith."}
-        </p>
-        <Link href="/app/settings" onClick={onNavigate} className="mt-2 inline-flex items-center gap-1 text-2xs font-medium text-accent hover:underline">
-          Change data source <ArrowRight className="size-3" />
-        </Link>
-      </div>
+      <Link href="/app/settings" onClick={onNavigate} className="mx-3 mb-3 flex items-center gap-2 rounded-md px-2.5 py-2 text-xs text-muted hover:bg-raised/60 hover:text-fg">
+        {s.simulated ? <FlaskConical className="size-3.5 text-sim" /> : <Radio className="size-3.5 text-ok" />}
+        {s.simulated ? "Sandbox: no Flagsmith changes" : "Live workspace"}
+      </Link>
     </div>
   );
 }
@@ -100,7 +92,7 @@ function IncidentBanner() {
   const s = useStore();
   const path = usePathname();
   const pending = s.incidents.find((i) => i.status === "awaiting_approval");
-  if (!pending || path.includes("/rollback")) return null;
+  if (!pending || path.includes("/rollback") || path === "/app") return null;
   return (
     <div className="border-b border-bad/25 bg-bad/[0.07] animate-in">
       <div className="mx-auto flex max-w-[1240px] flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 text-[13px] md:px-6">

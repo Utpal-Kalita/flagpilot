@@ -11,11 +11,11 @@ export const fmtMetric = (i: Incident, v: number) => (i.unit === "pct" ? pct(v) 
 export const fmtThreshold = (i: Incident) => (i.unit === "pct" ? pct(i.threshold, 0) : `${i.threshold} ms`);
 
 /** Exposure change, drawn as two bars so "25% → 0%" reads at a glance. */
-export function ExposureChange({ from, to, large }: { from: number; to: number; large?: boolean }) {
+export function ExposureChange({ from, to, large, fromLabel = "Current exposure" }: { from: number; to: number; large?: boolean; fromLabel?: string }) {
   return (
     <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
       <div className="rounded-md border border-line bg-bg/50 p-3">
-        <p className="text-2xs text-muted">Current exposure</p>
+        <p className="text-2xs text-muted">{fromLabel}</p>
         <p className={cn("mt-1 font-mono font-semibold tabular text-[#f87171]", large ? "text-3xl" : "text-xl")}>{from}%</p>
         <div className="mt-2 h-1 overflow-hidden rounded-full bg-line"><div className="h-full bg-bad" style={{ width: `${from}%` }} /></div>
       </div>

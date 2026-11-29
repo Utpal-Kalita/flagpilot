@@ -38,7 +38,7 @@ function ConnectDialog({ trigger }: { trigger: React.ReactNode }) {
             <div className="flex items-start gap-3 rounded-md border border-accent/40 bg-accent/[0.05] p-3">
               <ShoppingBag className="mt-0.5 size-4 text-accent" />
               <div className="flex-1">
-                <p className="flex items-center gap-2 text-[13px] font-medium">Demo Shop <Badge tone="sim">Synthetic</Badge></p>
+                <p className="flex items-center gap-2 text-[13px] font-medium">Demo Shop</p>
                 <p className="mt-0.5 text-xs text-muted">Sample storefront with five flags. Traffic is generated in your browser.</p>
               </div>
             </div>
@@ -105,7 +105,7 @@ export default function Applications() {
                     <div className="flex items-center gap-3">
                       <span className="grid size-7 place-items-center rounded bg-accent/15 text-2xs font-semibold text-accent">{initials(a.name)}</span>
                       <div>
-                        <div className="flex items-center gap-2 font-medium">{a.name}{a.kind === "demo" && <Badge tone="sim">Synthetic</Badge>}</div>
+                        <div className="flex items-center gap-2 font-medium">{a.name}</div>
                         <div className="text-2xs text-faint">{a.description}</div>
                       </div>
                     </div>

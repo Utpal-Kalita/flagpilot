@@ -239,7 +239,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           const o = overlay[i.id];
           if (!o) return i;
           // keep live execution detail; backend status wins once it has resolved
-          const status = i.status === "awaiting_approval" ? o.status ?? i.status : o.status === "failed" ? "failed" : i.status;
+          const status = i.status === "awaiting_approval" ? o.status ?? i.status : o.status === "failed" ? "failed" : o.status === "executing" ? "executing" : i.status;
           return { ...i, ...o, status, resolution: i.resolution ?? o.resolution };
         });
     return {

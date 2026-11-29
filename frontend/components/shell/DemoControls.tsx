@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 const SCENARIOS: Array<{ id: Scenario; label: string; desc: string; icon: React.ComponentType<{ className?: string }>; live: boolean }> = [
   { id: "normal", label: "Normal traffic", desc: "Baseline shoppers. Every metric stays well under its threshold.", icon: Activity, live: true },
   { id: "elevated_errors", label: "Elevated error rate", desc: "New Checkout starts returning server errors (about 7%).", icon: TriangleAlert, live: false },
-  { id: "checkout_failure", label: "Checkout failure", desc: "Payments fail for about 1 in 5 shoppers on New Checkout.", icon: CreditCard, live: true },
+  { id: "checkout_failure", label: "Checkout failure", desc: "A share of shoppers fail to pay on New Checkout.", icon: CreditCard, live: true },
   { id: "latency_spike", label: "Latency spike", desc: "Search ranking v2 slows to about 1.5s at p95.", icon: Gauge, live: false },
 ];
 
