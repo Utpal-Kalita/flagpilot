@@ -12,6 +12,26 @@ Built for Toggle Wars (WeMakeDevs × Flagsmith hackathon), Track 2.
 - Demo traffic is synthetic. The checkout failure in the demo is a planted fault (FAIL_RATE_NEW), not an organic outage, and detection is threshold rules, not AI.
 - No local app needed to try the flow: after approving a rollout stage, use "Simulate failing traffic (synthetic)" on the dashboard. It adds labelled synthetic events, detection raises an incident, and rollback needs your approval. The fuller path is the hosted DemoShop (https://flagpilot-demoshop.onrender.com, also a cold-start free instance): on a flag's dashboard card use "Open sample app for this flag". That posts a scoped ingest key by hidden form (never in a URL) and DemoShop then evaluates the flag per shopper with Flagsmith and sends synthetic telemetry to your own dashboard. The key is bound to your account and that one flag, can only write telemetry, and expires after 12 hours; there is no server-side revoke before then. Verified on the hosted stack: 239 synthetic shoppers on a 50% plan tripped the exposed payment-failure rule at 10.2% observed against a 2% baseline (threshold 10%, minimum 10 samples; an earlier 8.1% sample correctly did not trip; the planted fault rate is 15%, so a trigger on a small sample is marginal and stochastic). Rollback needed approval and allocation then read 0%.
 
+## How FlagPilot uses Flagsmith
+
+Flagsmith is the system that actually serves the rollout. FlagPilot has no flag logic of its own.
+
+- Management API: creates the flag (with a provenance marker), creates a segment with a percentage-split rule for each rollout stage, applies the stage when a person approves it, and disables the feature state on an approved rollback.
+- Core API (identity evaluation): after a stage or a rollback, the "Check allocation" step evaluates synthetic identities against the real Flagsmith environment and reports how many came back ON next to the target percentage. After a rollback the target is 0%.
+- SDK: the sample app (DemoShop) evaluates the flag per shopper with the Flagsmith Python SDK.
+- Flagsmith Cloud (api.flagsmith.com), development environment. Segments, percentage splits and feature states are used. Experimentation is not used.
+
+What a person does in the live workspace (`/app`, sign in required): prepare a staged rollout for a flag, approve each stage, check allocation, send labelled synthetic traffic, review a rollback proposal, approve it. Every step calls the backend, which writes an audit record and calls Flagsmith. The older sandbox mode in the same UI is a browser-only simulation and says so; it never calls Flagsmith.
+
+Verified on 2026-11-29 with a test account (flag `hosted_checkout_demo`, development): the 10% stage read back as 25 of 200 synthetic identities ON (12.5%, a small-sample variance around the target), the 25% stage was approved, failing synthetic traffic opened an incident, the approved rollback disabled the feature state, and an independent read of the Flagsmith edge API for 60 fresh identities returned 0 ON.
+
+## Run it yourself
+
+1. Create a Flagsmith project and a free-tier management token, plus a Supabase project for auth and Postgres.
+2. Backend: set the env variables under Configuration, then `cd backend && pip install -r requirements.txt && uvicorn app.main:app` (SQLite is used when no Postgres host is set).
+3. Frontend: `cd frontend && npm install`, set `NEXT_PUBLIC_FLAGPILOT_API`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (and optionally `NEXT_PUBLIC_DEMOSHOP_URL`), then `npm run dev`.
+4. Sign up, open `/app`, choose the live workspace, create a flag, prepare a rollout and approve stage 1.
+
 ## Components
 
 - `backend/` — FastAPI control plane: rollout plans with staged human approval, percentage allocation via Flagsmith segments, telemetry ingest, deterministic detection rules, incident workflow, audit log. Supabase Auth (per-user workspace isolation) and Supabase Postgres (SQLite locally).

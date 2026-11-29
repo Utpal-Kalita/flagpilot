@@ -89,7 +89,7 @@ export default function RollbackApproval() {
           </div>
 
           <div className="space-y-5 p-5">
-            <ExposureChange from={inc.fromPct} to={inc.toPct} large />
+            <ExposureChange from={inc.status === "mitigated" ? inc.toPct : inc.fromPct} to={inc.toPct} large />
 
             <dl className="divide-y divide-line-soft rounded-md border border-line-soft">
               {rows.map(([k, v], i) => (
