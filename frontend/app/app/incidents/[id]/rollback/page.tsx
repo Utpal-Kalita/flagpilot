@@ -155,7 +155,7 @@ export default function RollbackApproval() {
                 <XCircle className="mt-0.5 size-5 shrink-0 text-muted" />
                 <div>
                   <p className="font-medium">Proposal rejected{inc.approvedBy && ` by ${inc.approvedBy}`}.</p>
-                  <p className="mt-0.5 text-muted">Exposure was not changed. {inc.featureName} remains at {inc.fromPct}%.</p>
+                  <p className="mt-0.5 text-muted">Rejecting this proposal did not change exposure.</p>
                 </div>
               </div>
             )}
