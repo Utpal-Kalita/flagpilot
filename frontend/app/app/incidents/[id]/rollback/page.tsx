@@ -76,7 +76,7 @@ export default function RollbackApproval() {
     <>
       <Link href={`/app/incidents/${inc.id}`} className="mb-4 inline-flex items-center gap-1 text-xs text-muted hover:text-fg"><ArrowLeft className="size-3.5" />{inc.code}</Link>
       <PageHeader
-        meta={<><SeverityBadge severity={inc.severity} /><IncidentStatusBadge status={inc.status} />{sandbox && <Badge tone="sim">Synthetic</Badge>}</>}
+        meta={<><SeverityBadge severity={inc.severity} /><IncidentStatusBadge status={inc.status} /></>}
         title={`Roll back ${inc.featureName}`}
         description={`Change the exposure of ${inc.featureName} in ${inc.env} from ${inc.fromPct}% to ${inc.toPct}%.`}
       />

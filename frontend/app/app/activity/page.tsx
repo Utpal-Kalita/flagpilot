@@ -72,7 +72,7 @@ export default function ActivityLog() {
                           <span className="text-[13px] font-medium">{k.label}</span>
                           <span className="text-xs text-faint">by</span>
                           <span className={cn("text-xs", a.actorKind === "human" ? "text-fg" : "text-muted")}>{a.actor}</span>
-                          {a.source === "sandbox" && <Badge tone="sim">Synthetic</Badge>}
+                          
                         </div>
                         <p className="mt-0.5 text-[13px] text-muted">{a.message}</p>
                       </div>
