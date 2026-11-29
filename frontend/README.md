@@ -34,3 +34,15 @@ You can check out [the Next.js GitHub repository](https://github.com/vercel/next
 The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+
+## Deploy on Cloudflare Workers (free plan)
+
+The frontend also runs on Cloudflare Workers through OpenNext (`@opennextjs/cloudflare`).
+`cacheComponents` and `partialPrefetching` are off in this branch because Cache Components hang on the Workers runtime.
+
+    npm ci
+    npm run cf:build     # builds .open-next
+    npm run cf:preview   # local Workers runtime
+    npx wrangler login && npm run cf:deploy
+
+Without `NEXT_PUBLIC_FLAGPILOT_API` and the Supabase variables set at build time, the app runs in sandbox mode: Demo Shop data is generated in the browser and no Flagsmith call is made.
