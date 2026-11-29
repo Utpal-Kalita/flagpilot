@@ -171,7 +171,7 @@ export async function fetchLive(prevSeries: Record<string, MetricPoint[]>): Prom
     const m = metrics[`${p.flag}|${p.environment}`];
     const er = errorRateOf(m);
     const openInc = incidents.some((i) => i.flag === p.flag && i.environment === p.environment && i.status === "awaiting_approval");
-    const status: RolloutStatus = openInc ? "incident" : p.status === "rolled_back" || p.flag_enabled_now === false ? "rolled_back"
+    const status: RolloutStatus = openInc ? "incident" : p.status === "rolled_back" || (p.flag_enabled_now === false && p.current_stage > 0) ? "rolled_back"
       : p.status === "complete" ? "complete" : p.current_stage === 0 ? "prepared" : er !== null && er > 0.07 ? "at_risk" : "healthy";
     const id = `p${p.id}`;
     const pt = pointOf(now, m);
