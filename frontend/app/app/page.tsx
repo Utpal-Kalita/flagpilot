@@ -3,11 +3,11 @@
 import { ArrowRight, CheckCircle2, ShieldAlert } from "lucide-react";
 import Link from "next/link";
 import { MetricChart } from "@/components/charts";
-import { JourneyTracker, Onboarding } from "@/components/flow/Onboarding";
+import { Onboarding } from "@/components/flow/Onboarding";
 import { RolloutTable } from "@/components/flow/RolloutTable";
 import { PageHeader } from "@/components/shell/AppShell";
 import { IncidentStatusBadge, SeverityBadge } from "@/components/status";
-import { Badge, ButtonLink, Empty, Panel, PanelHeader, Term } from "@/components/ui/primitives";
+import { ButtonLink, Empty, Panel, PanelHeader, Term } from "@/components/ui/primitives";
 import { GLOSSARY } from "@/lib/rules";
 import { useStore } from "@/lib/store";
 import { ago, cn, pct } from "@/lib/utils";
@@ -24,25 +24,17 @@ export default function Overview() {
   const last = s.appSeries[s.appSeries.length - 1];
   const top = pending[0];
 
-  const stats = [
-    { label: "Active rollouts", value: active.length, sub: `${s.rollouts.length} features tracked`, tone: "" },
-    { label: "Healthy", value: healthy.length, sub: active.length ? `${Math.round((healthy.length / active.length) * 100)}% of active` : "—", tone: "text-[#4ade80]" },
-    { label: "Open incidents", value: open.length, sub: open.length ? "Needs attention" : "None open", tone: open.length ? "text-[#f87171]" : "" },
-    { label: "Pending approvals", value: pending.length, sub: pending.length ? "Rollback waiting" : "Nothing waiting", tone: pending.length ? "text-[#fbbf24]" : "" },
-  ];
 
   return (
     <>
       <PageHeader
         title="Overview"
-        description={`${app.name} · ${app.env}. Updates every ${s.simulated ? "2" : "5"} seconds.`}
+        description={`${app.name}, ${app.env}. ${active.length} active rollouts, ${healthy.length} healthy, ${open.length} open incident${open.length === 1 ? "" : "s"}.`}
       />
-
-      <JourneyTracker />
 
       {/* Health verdict first: the one line that answers "is everything OK?" */}
       {top ? (
-        <Link href={`/app/incidents/${top.id}/rollback`} className="group mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-bad/35 bg-bad/[0.06] px-4 py-3.5 transition-colors hover:bg-bad/[0.09] animate-in">
+        <Link href={`/app/incidents/${top.id}/rollback`} className="group mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md border border-bad/35 bg-bad/[0.06] px-4 py-3.5 transition-colors hover:bg-bad/[0.09] animate-in">
           <ShieldAlert className="size-5 text-bad" />
           <div className="min-w-0 flex-1">
             <p className="text-sm font-medium text-fg">{top.featureName} is failing. A rollback is ready for your approval.</p>
@@ -51,24 +43,15 @@ export default function Overview() {
           <span className="inline-flex h-8 items-center gap-1.5 rounded-md bg-bad px-3 text-[13px] font-medium text-white">Review rollback <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" /></span>
         </Link>
       ) : (
-        <div className="mb-4 flex items-center gap-3 rounded-lg border border-ok/25 bg-ok/[0.05] px-4 py-3">
+        <div className="mb-4 flex items-center gap-3 rounded-md border border-line bg-card px-4 py-3">
           <CheckCircle2 className="size-5 text-ok" />
           <p className="text-sm text-fg">
             <span className="font-medium">All rollouts are within their thresholds.</span>{" "}
-            <span className="text-muted">{s.simulated ? "Try Demo controls → Checkout failure to see the safety workflow." : "Detection rules are watching every active rollout."}</span>
+            <span className="text-muted">{s.simulated ? "To see the approval flow, open Demo controls and pick Checkout failure." : "Detection rules are watching every active rollout."}</span>
           </p>
         </div>
       )}
 
-      <Panel className="mb-4 grid grid-cols-2 divide-line-soft lg:grid-cols-4 lg:divide-x [&>*:nth-child(-n+2)]:max-lg:border-b [&>*:nth-child(-n+2)]:max-lg:border-line-soft [&>*:nth-child(odd)]:max-lg:border-r [&>*:nth-child(odd)]:max-lg:border-line-soft">
-        {stats.map((st) => (
-          <div key={st.label} className="px-4 py-3.5">
-            <p className="text-xs text-muted">{st.label}</p>
-            <p className={cn("mt-1 text-2xl font-semibold tabular tracking-tight", st.tone)}>{st.value}</p>
-            <p className="mt-0.5 text-2xs text-faint">{st.sub}</p>
-          </div>
-        ))}
-      </Panel>
 
       <div className="mb-4 grid gap-4 lg:grid-cols-2">
         <Panel>
@@ -123,11 +106,6 @@ export default function Overview() {
         </Panel>
       </div>
 
-      {s.simulated && (
-        <p className="mt-6 flex items-center gap-2 text-2xs text-faint">
-          <Badge tone="sim">SIMULATED</Badge> All figures on this page come from synthetic Demo Shop traffic generated in your browser.
-        </p>
-      )}
     </>
   );
 }

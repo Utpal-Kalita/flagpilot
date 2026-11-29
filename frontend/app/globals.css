@@ -1,11 +1,13 @@
 @import "tailwindcss";
-@import "@fontsource-variable/figtree";
-@import "@fontsource/dm-mono/400.css";
-@import "@fontsource/dm-mono/500.css";
+@import "@fontsource/ibm-plex-sans/400.css";
+@import "@fontsource/ibm-plex-sans/500.css";
+@import "@fontsource/ibm-plex-sans/600.css";
+@import "@fontsource/ibm-plex-mono/400.css";
+@import "@fontsource/ibm-plex-mono/500.css";
 
 @theme {
-  --font-sans: "Figtree Variable", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "DM Mono", ui-monospace, monospace;
+  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
 
   --color-bg: #0b0b0d;
   --color-sidebar: #0f0f12;
@@ -41,6 +43,7 @@
 }
 
 :root { color-scheme: dark; }
+*, ::before, ::after { --tw-radius-fix: 0; }
 
 html, body { background: var(--color-bg); color: var(--color-fg); }
 body {

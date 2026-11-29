@@ -58,7 +58,7 @@ export function MetricChart({
               label={{ value: `threshold ${fmt[dataKey](threshold)}`, position: "insideTopRight", fill: "#f87171", fontSize: 10 }} />
           )}
           {incidentAt && <ReferenceLine x={incidentAt} stroke="#f59e0b" strokeOpacity={0.6} />}
-          <Area type="monotone" dataKey={dataKey} stroke={color} strokeWidth={1.5} fill={`url(#${id})`} isAnimationActive={false} dot={false} />
+          <Area type="linear" dataKey={dataKey} stroke={color} strokeWidth={1.25} fill="none" isAnimationActive={false} dot={false} />
         </AreaChart>
       </ResponsiveContainer>
     </div>

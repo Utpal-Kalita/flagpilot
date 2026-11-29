@@ -46,7 +46,7 @@ export function ButtonLink({ href, className, variant, size, children }: { href:
 // ---------------------------------------------------------------- Panel
 
 export function Panel({ className, ...p }: React.HTMLAttributes<HTMLElement>) {
-  return <section className={cn("rounded-lg border border-line bg-card", className)} {...p} />;
+  return <section className={cn("rounded-md border border-line bg-card", className)} {...p} />;
 }
 
 export function PanelHeader({ title, description, action, className }: { title: React.ReactNode; description?: React.ReactNode; action?: React.ReactNode; className?: string }) {
@@ -103,14 +103,20 @@ const tones = {
 } as const;
 export type Tone = keyof typeof tones;
 
-export function Badge({ tone = "muted", dot, pulse, className, children }: { tone?: Tone; dot?: boolean; pulse?: boolean; className?: string; children: React.ReactNode }) {
+/** Status reads as coloured text with a small square, not a boxed pill. `boxed` keeps a frame for the few labels that need one. */
+export function Badge({ tone = "muted", dot, pulse, boxed, className, children }: { tone?: Tone; dot?: boolean; pulse?: boolean; boxed?: boolean; className?: string; children: React.ReactNode }) {
   return (
-    <span className={cn("inline-flex h-5 items-center gap-1.5 whitespace-nowrap rounded border px-1.5 text-2xs font-medium", tones[tone], className)}>
-      {dot && <span className={cn("size-1.5 rounded-full bg-current", pulse && "animate-pulse-dot")} aria-hidden />}
+    <span className={cn(
+      "inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-medium",
+      boxed ? cn("h-5 rounded-sm border px-1.5 text-2xs", tones[tone]) : textTone[tone],
+      className,
+    )}>
+      {(dot || !boxed) && <span className={cn("size-[7px] rounded-[1px] bg-current", pulse && "animate-pulse-dot")} aria-hidden />}
       {children}
     </span>
   );
 }
+const textTone: Record<Tone, string> = { ok: "text-[#4ade80]", warn: "text-[#fbbf24]", bad: "text-[#f87171]", accent: "text-[#a9c3fa]", muted: "text-muted", sim: "text-sim" };
 
 // ---------------------------------------------------------------- Exposure bar
 

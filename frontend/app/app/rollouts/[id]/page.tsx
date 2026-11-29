@@ -37,7 +37,7 @@ export default function RolloutDetail() {
       <Link href="/app/rollouts" className="mb-4 inline-flex items-center gap-1 text-xs text-muted hover:text-fg"><ArrowLeft className="size-3.5" />Rollouts</Link>
       <PageHeader
         title={r.name}
-        meta={<><RolloutStatusBadge status={r.status} /><EnvTag env={r.env} />{s.simulated && <Badge tone="sim">Synthetic</Badge>}</>}
+        meta={<><RolloutStatusBadge status={r.status} /><EnvTag env={r.env} /></>}
         description={r.description || undefined}
       />
 
